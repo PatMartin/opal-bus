@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
-  title: Opal Event API
-  version: '0.1.0'
-  description: 'REST management and HTTP event ingress for opal-event-svc. API-first contract, release v1.
+  title: Opal Bus API
+  version: '0.5.0'
+  description: 'REST management and HTTP event ingress for opal-bus-svc. API-first contract, release v1.
 
 
     ZeroMQ XSUB/XPUB best-effort transport is separately specified in zeromq_protocol.md.
@@ -113,7 +113,7 @@ tags:
   description: Service readiness and health information.
 - name: profiles
   description: 'Reusable namespaced configuration profiles; at most one is locally active.
-    Event declares no compartment fields today (`modules.opal-event` is an explicit empty
+    Bus declares no compartment fields today (`modules.opal-bus` is an explicit empty
     schema), but profile records, selection and portability behave suite-wide.'
 security:
 - BearerAuth: []
@@ -2225,18 +2225,18 @@ x-opal-authorization:
       manage rules, change settings or credentials, escalate its own permissions, or
       bypass endpoint/destination restrictions.
 x-opal-profile-namespace:
-  compartment: opal-event
-  schema: './shared/opal_kernel.yaml#/components/schemas/OpalEventProfileNamespace'
-  patch_schema: './shared/opal_kernel.yaml#/components/schemas/OpalEventProfileNamespacePatch'
+  compartment: opal-bus
+  schema: './shared/opal_kernel.yaml#/components/schemas/OpalBusProfileNamespace'
+  patch_schema: './shared/opal_kernel.yaml#/components/schemas/OpalBusProfileNamespacePatch'
   description: >-
     Declares this module's compartment key in namespaced profiles and the
-    schemas that validate it. Event declares no profile-specific defaults; the
+    schemas that validate it. Bus declares no profile-specific defaults; the
     compartment is an explicit empty closed schema that preserves the
     registered namespace for future fields. See docs/PROFILE_MIGRATION.md.
 x-opal-health-details:
   version: '1.0'
   description: >-
-    Module-defined members of OpalHealthReport.details. Event reports its
+    Module-defined members of OpalHealthReport.details. Bus reports its
     event and execution counters under `stats` - the payload formerly
     served by the retired /api/v1/stats/ route.
   members:
@@ -2244,7 +2244,7 @@ x-opal-health-details:
       $ref: '#/components/schemas/Stats'
 x-opal-snapshot:
   version: '1.0'
-  module: opal-event
+  module: opal-bus
   format_versions:
   - '1.0.0'
   resources:
