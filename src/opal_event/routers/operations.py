@@ -1,6 +1,7 @@
 """``/api/v1/health/``, ``/api/v1/health/live``, ``/api/v1/health/ready``.
 
-v0.1.0 retires ``GET /api/v1/info/``, ``GET /api/v1/info/ping`` and ``GET /api/v1/stats/``:
+v0.5.0 keeps the v0.1.0 consolidation that retired ``GET /api/v1/info/``,
+``GET /api/v1/info/ping`` and ``GET /api/v1/stats/``:
 identity, liveness, readiness and counters are consolidated into the kernel
 ``OpalHealthReport`` returned by ``GET /api/v1/health/``, with the former Stats payload
 served under ``details.stats`` (module ``x-opal-health-details`` declaration)."""
@@ -19,8 +20,8 @@ from opal_event.service import EventService
 
 logger = logging.getLogger("opal_event.routers.operations")
 
-SERVICE_NAME = "opal-event-svc"
-SERVICE_VERSION = "0.1.0"
+SERVICE_NAME = "opal-bus-svc"
+SERVICE_VERSION = "0.5.0"
 API_VERSION = "v1"
 
 router = APIRouter()
@@ -90,7 +91,7 @@ def health_live(service: Annotated[EventService, Depends(get_service)]):
 @router.get("/api/v1/health/ready", response_model=OpalHealthProbe)
 def health_ready(service: Annotated[EventService, Depends(get_service)], response: Response):
     # One authoritative readiness check shared with REST publication — a 503 here means
-    # POST /api/v1/event/ would also be refused, and vice versa. Per openapi/opal_event_v0.1.0.yaml the
+    # POST /api/v1/event/ would also be refused, and vice versa. Per openapi/opal_bus_v0.5.0.yaml the
     # 503 body is the OpalHealthProbe itself (status "unavailable", ready false), not an error.
     if not service.is_ready():
         response.status_code = 503

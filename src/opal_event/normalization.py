@@ -63,7 +63,7 @@ def utc_now_iso() -> str:
 def normalize_event(
     event: EventInput | Mapping[str, Any],
     *,
-    default_source: str = "opal-event-rest",
+    default_source: str = "opal-bus-rest",
     topic: str | None = None,
 ) -> dict[str, Any]:
     """Normalizes an EventInput model or raw dictionary into a canonical event dictionary.

@@ -1,5 +1,5 @@
 """Tests for the OPAL dotenv policy: `opal_event.dotenv.prepare` and its wiring
-into the service entry point (`opal-event-svc`) and the `opal event` CLI."""
+into the service entry point (`opal-bus-svc`) and the `opal bus` CLI."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from opal_event.cli.main import event_app
+from opal_event.cli.main import bus_app
 from opal_event.config import Settings, _apply_environment, dotenv_baseline
 from opal_event.dotenv import DotenvError, prepare
 
@@ -187,20 +187,20 @@ def test_baseline_uses_config_file_values(tmp_path, monkeypatch):
 
 
 def test_cli_dotenv_controls(tmp_path, monkeypatch):
-    """The `opal event` callback applies the policy before any command runs."""
+    """The `opal bus` callback applies the policy before any command runs."""
     runner = CliRunner()
     monkeypatch.chdir(tmp_path)
-    result = runner.invoke(event_app, ["--env-file", "missing.env", "topics"])
+    result = runner.invoke(bus_app, ["--env-file", "missing.env", "topics"])
     assert result.exit_code != 0
     assert "dotenv file not found" in result.output
-    result = runner.invoke(event_app, ["--no-env-file", "topics"])
+    result = runner.invoke(bus_app, ["--no-env-file", "topics"])
     assert not (tmp_path / ".env").exists()
-    result = runner.invoke(event_app, ["topics"])
+    result = runner.invoke(bus_app, ["topics"])
     assert (tmp_path / ".env").exists()
 
 
 def test_service_entrypoint_rejects_missing_env_file(tmp_path, monkeypatch):
-    """opal-event-svc --env-file with a missing file exits via parser.error."""
+    """opal-bus-svc --env-file with a missing file exits via parser.error."""
     from opal_event.__main__ import main
 
     monkeypatch.chdir(tmp_path)

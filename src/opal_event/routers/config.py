@@ -46,7 +46,7 @@ from opal_event.routers.settings import _defaults_map, _key_parts
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
-MANAGED_SNAPSHOT_NAME = "opal-event.snapshot.json"
+MANAGED_SNAPSHOT_NAME = "opal-bus.snapshot.json"
 
 _RESOURCE_MODELS = {"profiles": Profile, "personas": PersonaRead, "rules": Rule, "actions": Action}
 

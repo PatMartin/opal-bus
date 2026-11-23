@@ -1,4 +1,4 @@
-"""`opal event ...` command line. Every command calls the Opal Event REST API (see OPERATIONS)."""
+"""`opal bus ...` command line. Every command calls the Opal Bus REST API (see OPERATIONS)."""
 
 from __future__ import annotations
 
@@ -23,18 +23,17 @@ class CliState:
     context_headers: dict[str, str]
 
 
-event_app = typer.Typer(
-    help="OPAL Event: event bus, rules, and action execution.", no_args_is_help=True, pretty_exceptions_enable=False
+bus_app = typer.Typer(
+    help="OPAL Bus: event bus, rules, and action execution.", no_args_is_help=True, pretty_exceptions_enable=False
 )
 rules_app = typer.Typer(help="Manage rules that match events to actions.", no_args_is_help=True)
 actions_app = typer.Typer(help="Manage registered actions (shell/http/python).", no_args_is_help=True)
 executions_app = typer.Typer(help="Inspect action execution history.", no_args_is_help=True)
-info_app = typer.Typer(help="Service identity, health, and runtime metrics.", no_args_is_help=True)
-service_app = typer.Typer(help="Run the local opal-event-svc process.", no_args_is_help=True)
+service_app = typer.Typer(help="Run the local opal-bus-svc process.", no_args_is_help=True)
 personas_app = typer.Typer(help="Manage registered personas (named automation identities).", no_args_is_help=True)
 profiles_app = typer.Typer(help="Manage namespaced profiles (shared + module compartments).", no_args_is_help=True)
 history_app = typer.Typer(help="Stored-event history: list, inspect, and remove retained events.", no_args_is_help=True)
-# Canonical x-opal-cli bindings: `config setting <verb>` plus the declared flat `setting` aliases.
+# Canonical spellings: `config setting <verb>` (kernel 0.5.0 retired the x-opal-cli binding table).
 config_app = typer.Typer(help="Configuration resources.", no_args_is_help=True)
 config_setting_app = typer.Typer(help="Service-wide portable settings.", no_args_is_help=True)
 config_app.add_typer(config_setting_app, name="setting")
@@ -43,17 +42,16 @@ for _sub, _name in (
     (actions_app, "actions"),
     (executions_app, "executions"),
     (history_app, "history"),
-    (info_app, "info"),
     (config_app, "config"),
     (profiles_app, "profile"),
     (personas_app, "personas"),
     (service_app, "service"),
 ):
-    event_app.add_typer(_sub, name=_name)
+    bus_app.add_typer(_sub, name=_name)
 
 
-@event_app.callback()
-def event_callback(
+@bus_app.callback()
+def bus_callback(
     ctx: typer.Context,
     api_url: str = typer.Option(None, "--api-url", help="REST API base URL [env: OPAL_EVENT_API_URL]"),
     token: str = typer.Option(None, "--token", help="Bearer token [env: OPAL_EVENT_API_TOKEN]"),
@@ -109,7 +107,7 @@ def _call(ctx: typer.Context, op: str, **kwargs: Any) -> httpx.Response:
         typer.echo(f"Error: {exc.describe()}", err=True)
         raise typer.Exit(1) from None
     except httpx.HTTPError as exc:
-        typer.echo(f"Error: cannot reach Opal Event API: {exc}", err=True)
+        typer.echo(f"Error: cannot reach Opal Bus API: {exc}", err=True)
         raise typer.Exit(2) from None
 
 
@@ -177,16 +175,16 @@ def _resource_etag(ctx: typer.Context, get_op: str, path_params: dict[str, str])
     return resp.headers["etag"]
 
 
-# -- `opal event` top-level commands ------------------------------------------------------------
+# -- `opal bus` top-level commands ------------------------------------------------------------
 
 
-@event_app.command("publish")
+@bus_app.command("publish")
 def publish(
     ctx: typer.Context,
     topic: str = typer.Argument(..., help="Dotted event topic, e.g. intent.recognized"),
     data_json: str = typer.Option(..., "--data-json", help="JSON value for the event 'data' field"),
     id: str = typer.Option(None, "--id", help="Explicit event UUID (default: server-generated)"),
-    source: str = typer.Option(None, "--source", help="Event source (default: opal-event-rest)"),
+    source: str = typer.Option(None, "--source", help="Event source (default: opal-bus-rest)"),
     timestamp: str = typer.Option(None, "--timestamp", help="RFC3339 timestamp (default: now)"),
 ) -> None:
     """Publish an event (normalizes missing metadata, enqueues publication; 202 != delivered)."""
@@ -234,7 +232,7 @@ def _topics(ctx: typer.Context) -> None:
     _emit(ctx, _call(ctx, "list_topics").json())
 
 
-@event_app.command("list")
+@bus_app.command("list")
 def list_events(
     ctx: typer.Context,
     limit: int = typer.Option(50, "--limit"),
@@ -247,25 +245,25 @@ def list_events(
     _list_events(ctx, limit, topic, source, event_from, event_to)
 
 
-@event_app.command("get")
+@bus_app.command("get")
 def get_event(ctx: typer.Context, event_id: str = typer.Argument(...)) -> None:
     """Get a stored event by ID (alias of `history show`)."""
     _show_event(ctx, event_id)
 
 
-@event_app.command("delete")
+@bus_app.command("delete")
 def delete_event_cmd(ctx: typer.Context, event_id: str = typer.Argument(..., help="Event ID to delete")) -> None:
     """Delete a stored event by ID (alias of `history remove`)."""
     _remove_event(ctx, event_id)
 
 
-@event_app.command("clear")
+@bus_app.command("clear")
 def clear_events_cmd(ctx: typer.Context) -> None:
     """Clear all events from all topics (alias of `history clear`)."""
     _clear_events(ctx)
 
 
-@event_app.command("topics")
+@bus_app.command("topics")
 def topics(ctx: typer.Context) -> None:
     """List observed topics, incomplete when persistence is off (alias of `history topics`)."""
     _topics(ctx)
@@ -308,8 +306,8 @@ def history_topics(ctx: typer.Context) -> None:
     _topics(ctx)
 
 
-@info_app.command("health")
-def info_health(
+@service_app.command("health")
+def service_health(
     ctx: typer.Context,
     live: bool = typer.Option(False, "--live", help="Liveness probe only (GET /api/v1/health/live; no auth required)"),
     ready: bool = typer.Option(False, "--ready", help="Readiness probe only (GET /api/v1/health/ready; no auth required)"),
@@ -321,7 +319,7 @@ def info_health(
     _emit(ctx, _call(ctx, op).json())
 
 
-# -- `opal event rules` --------------------------------------------------------------------------
+# -- `opal bus rules` --------------------------------------------------------------------------
 
 
 @rules_app.command("list")
@@ -387,7 +385,7 @@ def rules_test(
     _emit(ctx, _call(ctx, "test_rule", path_params={"rule_id": rule_id}, json=body).json())
 
 
-# -- `opal event actions` ------------------------------------------------------------------------
+# -- `opal bus actions` ------------------------------------------------------------------------
 
 
 @actions_app.command("list")
@@ -468,7 +466,7 @@ def actions_execute(
     )
 
 
-# -- `opal event executions` ---------------------------------------------------------------------
+# -- `opal bus executions` ---------------------------------------------------------------------
 
 
 @executions_app.command("list")
@@ -493,7 +491,7 @@ def executions_get(ctx: typer.Context, execution_id: str = typer.Argument(...)) 
     _emit(ctx, _call(ctx, "show_execution", path_params={"execution_id": execution_id}).json())
 
 
-# -- `opal event config save|load|validate` -------------------------------------------------------
+# -- `opal bus config save|load|validate` -------------------------------------------------------
 
 
 def _read_snapshot_file(path: str) -> dict:
@@ -550,7 +548,7 @@ def config_validate_cmd(
         raise typer.Exit(1)
 
 
-# -- `opal event personas` ---------------------------------------------------------------------
+# -- `opal bus personas` ---------------------------------------------------------------------
 
 
 @personas_app.command("list")
@@ -622,7 +620,7 @@ def personas_validate(ctx: typer.Context, persona_id: str = typer.Argument(...))
         raise typer.Exit(1)
 
 
-# -- `opal event service` ----------------------------------------------------------------------
+# -- `opal bus service` ----------------------------------------------------------------------
 
 
 PID_FILE = Path("logs") / "opal_event.pid"
@@ -659,7 +657,7 @@ def service_start(
     except httpx.HTTPError:
         pass  # API unreachable: spawn the managed server locally
     proc = _manager(config_path).launch(append=append)
-    typer.echo(f"opal-event-svc started in background (pid {proc.pid}); logs: {LOG_FILE}")
+    typer.echo(f"opal-bus-svc started in background (pid {proc.pid}); logs: {LOG_FILE}")
 
 
 @service_app.command("stop")
@@ -720,12 +718,12 @@ def service_view(ctx: typer.Context) -> None:
     typer.echo("\n".join(tail["lines"]) + ("\n" if tail["lines"] else ""), nl=False)
 
 
-@event_app.command("log")
+@bus_app.command("log")
 def service_log(
     lines: int = typer.Option(20, "--lines", help="Print the last N log lines before following"),
     follow: bool = typer.Option(True, "--follow/--no-follow", help="Keep tailing new output (Ctrl+C to exit)"),
 ) -> None:
-    """Tail the opal-event-svc log until interrupted."""
+    """Tail the opal-bus-svc log until interrupted."""
     import time
 
     if not LOG_FILE.exists():
@@ -749,7 +747,7 @@ def service_log(
             return
 
 
-@event_app.command("tree")
+@bus_app.command("tree")
 def command_tree(
     ascii: bool = typer.Option(False, "--ascii", help="Plain ASCII output instead of a color-coded tree"),
 ) -> None:
@@ -762,10 +760,11 @@ def command_tree(
     Console().print(_render_rich_command_tree())
 
 
-# -- `opal event config setting` (x-opal-cli canonical bindings, v0.1.0) ---------------------------
-# Kernel-declared spellings only: `config setting list|show|set|remove` with `--name` bound to the
-# {key} path parameter. The retired collection PATCH, `config setting update|patch`, and the flat
-# `setting`/`settings` groups are removed.
+# -- `opal bus config setting` (established canonical spellings) ---------------------------------
+# Kernel 0.5.0 retired the x-opal-cli binding table; the spellings are kept as the module's
+# canonical surface: `config setting list|show|set|remove` with `--name` bound to the {key} path
+# parameter. The retired collection PATCH, `config setting update|patch`, and the flat
+# `setting`/`settings` groups stay removed.
 
 
 def _settings_show_all(ctx: typer.Context) -> None:
@@ -818,7 +817,7 @@ def config_setting_remove(ctx: typer.Context, key: str = _NAME, if_match: str = 
     _settings_remove_key(ctx, key, if_match)
 
 
-# -- `opal event profile` (kernel v3 namespaced profiles) ------------------------------------------
+# -- `opal bus profile` (kernel v3 namespaced profiles) ------------------------------------------
 
 
 def _profile_etag(ctx: typer.Context, profile_id: str) -> str:
@@ -936,7 +935,7 @@ def profiles_activate(ctx: typer.Context, profile_id: str = _PROFILE_ID, if_matc
 # -- `opal` root -----------------------------------------------------------------------------
 
 app = typer.Typer(help="OPAL command line.", no_args_is_help=True, pretty_exceptions_enable=False)
-app.add_typer(event_app, name="event")
+app.add_typer(bus_app, name="bus")
 app.add_typer(service_app, name="service")
 
 try:  # Share the `opal` root with sibling OPAL CLIs when they are installed alongside this one.
@@ -1020,22 +1019,22 @@ def _ascii_lines(group, prefix) -> list[str]:
 
 
 def _render_command_tree() -> str:
-    """ASCII tree of ``event_app``, opal-listen style: params are usage labels appended to
+    """ASCII tree of ``bus_app``, opal-listen style: params are usage labels appended to
     each command's line (``name``/``[name]``, ``--flag``/``[--flag]``), ``|--`` guides."""
     from typer.main import get_command
 
-    root = get_command(event_app)
-    return "\n".join([_plain_label("opal event", root), *_ascii_lines(root, "")])
+    root = get_command(bus_app)
+    return "\n".join([_plain_label("opal bus", root), *_ascii_lines(root, "")])
 
 
 def _render_rich_command_tree():
-    """Color-coded ``rich`` tree of ``event_app``: bold green root, blue guides, bold cyan
+    """Color-coded ``rich`` tree of ``bus_app``: bold green root, blue guides, bold cyan
     command groups, cyan leaf commands, yellow required params, dim optional params."""
     from rich.tree import Tree
     from typer.main import get_command
 
-    root = get_command(event_app)
-    tree = Tree(_styled_label("opal event", root, "bold green"), guide_style="blue")
+    root = get_command(bus_app)
+    tree = Tree(_styled_label("opal bus", root, "bold green"), guide_style="blue")
     _add_commands(tree, root)
     return tree
 

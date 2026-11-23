@@ -32,7 +32,7 @@ def _is_loopback(host: str) -> bool:
 
 
 def _opal_error(request: Request, status: int, code: str, message: str, details: object) -> JSONResponse:
-    """Every error response uses the nested OpalError envelope per openapi/opal_event_v0.1.0.yaml."""
+    """Every error response uses the nested OpalError envelope per openapi/opal_bus_v0.5.0.yaml."""
     ctx = get_opal_context(request)
     return JSONResponse(
         status_code=status,
@@ -111,8 +111,8 @@ def create_app(config_path: str) -> FastAPI:
             service.stop()
 
     app = FastAPI(
-        title="Opal Event API",
-        version="0.1.0",
+        title="Opal Bus API",
+        version="0.5.0",
         lifespan=lifespan,
     )
     app.add_middleware(OpalContextMiddleware)

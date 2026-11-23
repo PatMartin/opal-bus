@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "opal-event"
-version = "0.1.0"
-description = "OPAL Event: event bus, rule engine and action execution service (opal-event-svc), CLI and SPA"
+name = "opal-bus"
+version = "0.5.0"
+description = "OPAL Bus: event bus, rule engine and action execution service (opal-bus-svc), CLI and SPA"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.11"
@@ -28,8 +28,8 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4"]
 
 [project.scripts]
 opal = "opal_event.cli.main:app"
-opal-event = "opal_event.cli.main:event_app"
-opal-event-svc = "opal_event.__main__:main"
+opal-bus = "opal_event.cli.main:bus_app"
+opal-bus-svc = "opal_event.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -37,7 +37,7 @@ class TestNormalizeEvent:
         assert str(parsed_uuid) == normalized["id"]
 
         assert normalized["topic"] == "telemetry.metric"
-        assert normalized["source"] == "opal-event-rest"
+        assert normalized["source"] == "opal-bus-rest"
         assert normalized["data"] is None
 
         # Timestamp is valid ISO ending in Z
@@ -51,7 +51,7 @@ class TestNormalizeEvent:
 
         assert uuid.UUID(normalized["id"])
         assert normalized["topic"] == "system.alert"
-        assert normalized["source"] == "opal-event-rest"
+        assert normalized["source"] == "opal-bus-rest"
         assert normalized["data"] == [1, 2, 3]
         assert normalized["timestamp"].endswith("Z")
 
@@ -91,7 +91,7 @@ class TestNormalizeEvent:
         raw = {"id": "", "topic": "test.topic", "source": "", "timestamp": "", "data": None}
         normalized = normalize_event(raw)
         assert uuid.UUID(normalized["id"])
-        assert normalized["source"] == "opal-event-rest"
+        assert normalized["source"] == "opal-bus-rest"
         assert normalized["timestamp"].endswith("Z")
         assert normalized["data"] is None
 
@@ -185,7 +185,7 @@ class TestEventInputWireValidation:
         normalized = normalize_event(self._parse())
         assert is_uuid_string(normalized["id"])
         assert is_rfc3339_datetime(normalized["timestamp"])
-        assert normalized["source"] == "opal-event-rest"
+        assert normalized["source"] == "opal-bus-rest"
 
     def test_normalized_rest_event_passes_observer_validation(self):
         """The full REST path output must satisfy parse_and_normalize's wire checks."""

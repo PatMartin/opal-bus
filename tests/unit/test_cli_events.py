@@ -49,7 +49,7 @@ def api(monkeypatch) -> FakeApi:
 
 
 def test_publish_posts_event(api):
-    result = runner.invoke(cli_main.event_app, ["publish", "vision.object.detected", "--data-json", '{"n":1}'])
+    result = runner.invoke(cli_main.bus_app, ["publish", "vision.object.detected", "--data-json", '{"n":1}'])
     assert result.exit_code == 0, result.output
     assert api.seen == [("POST", "/api/v1/event/")]
 
@@ -65,7 +65,7 @@ def test_publish_posts_event(api):
     ],
 )
 def test_history_group_dispatches(api, args, expected):
-    result = runner.invoke(cli_main.event_app, args)
+    result = runner.invoke(cli_main.bus_app, args)
     assert result.exit_code == 0, result.output
     assert api.seen == [expected]
 
@@ -81,12 +81,12 @@ def test_history_group_dispatches(api, args, expected):
     ],
 )
 def test_legacy_event_verbs_still_work(api, args, expected):
-    result = runner.invoke(cli_main.event_app, args)
+    result = runner.invoke(cli_main.bus_app, args)
     assert result.exit_code == 0, result.output
     assert api.seen == [expected]
 
 
 def test_remove_deletes_one_event_not_the_collection(api):
-    result = runner.invoke(cli_main.event_app, ["history", "remove", "evt_1"])
+    result = runner.invoke(cli_main.bus_app, ["history", "remove", "evt_1"])
     assert result.exit_code == 0
     assert api.seen == [("DELETE", "/api/v1/event/evt_1")]  # item, not collection

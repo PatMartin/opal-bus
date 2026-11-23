@@ -39,7 +39,7 @@ def test_service_start_cold_starts_via_local_manager(monkeypatch):
 
     monkeypatch.setattr(cli_main, "_manager", FakeManager)
 
-    result = runner.invoke(cli_main.event_app, ["service", "start"])
+    result = runner.invoke(cli_main.bus_app, ["service", "start"])
 
     assert result.exit_code == 0, result.output
     assert launched["append"] is False
@@ -59,7 +59,7 @@ def test_service_log_falls_back_to_local_file(monkeypatch):
 
     monkeypatch.setattr(cli_main, "_manager", FakeManager)
 
-    result = runner.invoke(cli_main.event_app, ["service", "log", "-n", "3"])
+    result = runner.invoke(cli_main.bus_app, ["service", "log", "-n", "3"])
 
     assert result.exit_code == 0, result.output
     assert "line-0" in result.output
@@ -80,7 +80,7 @@ def test_service_stop_reports_local_state_when_api_unreachable(monkeypatch):
 
     monkeypatch.setattr(cli_main, "_manager", FakeManager)
 
-    result = runner.invoke(cli_main.event_app, ["service", "stop"])
+    result = runner.invoke(cli_main.bus_app, ["service", "stop"])
 
     assert result.exit_code == 0, result.output
     assert "pid 777" in result.output

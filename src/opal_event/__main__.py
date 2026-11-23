@@ -1,4 +1,4 @@
-"""``opal-event-svc`` entrypoint: runs the FastAPI app with Uvicorn using the configured host/port."""
+"""``opal-bus-svc`` entrypoint: runs the FastAPI app with Uvicorn using the configured host/port."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from opal_event.dotenv import DotenvError, prepare
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="opal-event-svc", description="Run the Opal Event REST/ZeroMQ service")
+    parser = argparse.ArgumentParser(prog="opal-bus-svc", description="Run the Opal Bus REST/ZeroMQ service")
     parser.add_argument("--config", help="path to the YAML configuration file")
     parser.add_argument("--env-file", help="dotenv file (default: ./.env)")
     parser.add_argument("--no-env-file", action="store_true", help="disable dotenv loading and .env initialization")
