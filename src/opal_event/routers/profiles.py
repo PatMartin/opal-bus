@@ -2,12 +2,12 @@
 profiles).
 
 A profile is a portable ``OpalProfile`` document: opaque string ``id``, required
-``shared`` and ``modules`` sections (empty objects valid). opal-event's own compartment
+``shared`` and ``modules`` sections (empty objects valid). opal-bus's own compartment
 is a closed empty schema — activation is a local selection only and changes no live
 settings; foreign module compartments are stored and returned verbatim. Profiles are
 YAML-persisted like rules/actions/personas: GET returns the complete bounded collection
 with a strong ETag, and every mutation requires ``If-Match`` (428 if omitted, 412 if
-stale). Patches may only target the ``modules.opal-event`` compartment — foreign
+stale). Patches may only target the ``modules.opal-bus`` compartment — foreign
 compartment edits are rejected with 422 and stored contents preserved.
 """
 
@@ -168,7 +168,7 @@ def delete_profile(profile_id: str, config=Depends(get_config), if_match: str | 
 @router.post("/api/v1/profile/{profile_id}/activate", response_model=Profile)
 def activate_profile(profile_id: str, config=Depends(get_config), if_match: str | None = Header(default=None)):
     """Mark `profile_id` active (deactivating all others). v3: activation is a local
-    selection only — opal-event's compartment declares no defaults to apply."""
+    selection only — opal-bus's compartment declares no defaults to apply."""
     if if_match is None:
         raise PreconditionRequiredError()
 

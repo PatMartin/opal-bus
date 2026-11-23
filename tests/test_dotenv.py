@@ -190,12 +190,12 @@ def test_cli_dotenv_controls(tmp_path, monkeypatch):
     """The `opal bus` callback applies the policy before any command runs."""
     runner = CliRunner()
     monkeypatch.chdir(tmp_path)
-    result = runner.invoke(bus_app, ["--env-file", "missing.env", "topics"])
+    result = runner.invoke(bus_app, ["--env-file", "missing.env", "event", "topics"])
     assert result.exit_code != 0
     assert "dotenv file not found" in result.output
-    result = runner.invoke(bus_app, ["--no-env-file", "topics"])
+    result = runner.invoke(bus_app, ["--no-env-file", "event", "topics"])
     assert not (tmp_path / ".env").exists()
-    result = runner.invoke(bus_app, ["topics"])
+    result = runner.invoke(bus_app, ["event", "topics"])
     assert (tmp_path / ".env").exists()
 
 

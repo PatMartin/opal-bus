@@ -32,16 +32,16 @@ executions_app = typer.Typer(help="Inspect action execution history.", no_args_i
 service_app = typer.Typer(help="Run the local opal-bus-svc process.", no_args_is_help=True)
 personas_app = typer.Typer(help="Manage registered personas (named automation identities).", no_args_is_help=True)
 profiles_app = typer.Typer(help="Manage namespaced profiles (shared + module compartments).", no_args_is_help=True)
-history_app = typer.Typer(help="Stored-event history: list, inspect, and remove retained events.", no_args_is_help=True)
+events_app = typer.Typer(help="Stored events: publish, list, inspect, and remove.", no_args_is_help=True)
 # Canonical spellings: `config setting <verb>` (kernel 0.5.0 retired the x-opal-cli binding table).
 config_app = typer.Typer(help="Configuration resources.", no_args_is_help=True)
 config_setting_app = typer.Typer(help="Service-wide portable settings.", no_args_is_help=True)
 config_app.add_typer(config_setting_app, name="setting")
 for _sub, _name in (
+    (events_app, "event"),
     (rules_app, "rules"),
     (actions_app, "actions"),
     (executions_app, "executions"),
-    (history_app, "history"),
     (config_app, "config"),
     (profiles_app, "profile"),
     (personas_app, "personas"),
@@ -175,11 +175,11 @@ def _resource_etag(ctx: typer.Context, get_op: str, path_params: dict[str, str])
     return resp.headers["etag"]
 
 
-# -- `opal bus` top-level commands ------------------------------------------------------------
+# -- `opal bus event` (parity with /api/v1/event/ and /api/v1/topic/) ----------------------------
 
 
-@bus_app.command("publish")
-def publish(
+@events_app.command("publish")
+def event_publish(
     ctx: typer.Context,
     topic: str = typer.Argument(..., help="Dotted event topic, e.g. intent.recognized"),
     data_json: str = typer.Option(..., "--data-json", help="JSON value for the event 'data' field"),
@@ -232,45 +232,8 @@ def _topics(ctx: typer.Context) -> None:
     _emit(ctx, _call(ctx, "list_topics").json())
 
 
-@bus_app.command("list")
-def list_events(
-    ctx: typer.Context,
-    limit: int = typer.Option(50, "--limit"),
-    topic: str = typer.Option(None, "--topic"),
-    source: str = typer.Option(None, "--source"),
-    event_from: str = typer.Option(None, "--from"),
-    event_to: str = typer.Option(None, "--to"),
-) -> None:
-    """List stored events (alias of `history list`)."""
-    _list_events(ctx, limit, topic, source, event_from, event_to)
-
-
-@bus_app.command("get")
-def get_event(ctx: typer.Context, event_id: str = typer.Argument(...)) -> None:
-    """Get a stored event by ID (alias of `history show`)."""
-    _show_event(ctx, event_id)
-
-
-@bus_app.command("delete")
-def delete_event_cmd(ctx: typer.Context, event_id: str = typer.Argument(..., help="Event ID to delete")) -> None:
-    """Delete a stored event by ID (alias of `history remove`)."""
-    _remove_event(ctx, event_id)
-
-
-@bus_app.command("clear")
-def clear_events_cmd(ctx: typer.Context) -> None:
-    """Clear all events from all topics (alias of `history clear`)."""
-    _clear_events(ctx)
-
-
-@bus_app.command("topics")
-def topics(ctx: typer.Context) -> None:
-    """List observed topics, incomplete when persistence is off (alias of `history topics`)."""
-    _topics(ctx)
-
-
-@history_app.command("list")
-def history_list(
+@events_app.command("list")
+def event_list(
     ctx: typer.Context,
     limit: int = typer.Option(50, "--limit"),
     topic: str = typer.Option(None, "--topic"),
@@ -282,26 +245,26 @@ def history_list(
     _list_events(ctx, limit, topic, source, event_from, event_to)
 
 
-@history_app.command("show")
-def history_show(ctx: typer.Context, event_id: str = typer.Argument(...)) -> None:
-    """Show one stored event."""
+@events_app.command("get")
+def event_get(ctx: typer.Context, event_id: str = typer.Argument(...)) -> None:
+    """Get a stored event by ID."""
     _show_event(ctx, event_id)
 
 
-@history_app.command("remove")
-def history_remove(ctx: typer.Context, event_id: str = typer.Argument(..., help="Event ID to delete")) -> None:
-    """Delete one stored event by ID."""
+@events_app.command("remove")
+def event_remove(ctx: typer.Context, event_id: str = typer.Argument(..., help="Event ID to delete")) -> None:
+    """Delete a stored event by ID."""
     _remove_event(ctx, event_id)
 
 
-@history_app.command("clear")
-def history_clear(ctx: typer.Context) -> None:
+@events_app.command("clear")
+def event_clear(ctx: typer.Context) -> None:
     """Delete every stored event in every topic."""
     _clear_events(ctx)
 
 
-@history_app.command("topics")
-def history_topics(ctx: typer.Context) -> None:
+@events_app.command("topics")
+def event_topics(ctx: typer.Context) -> None:
     """List observed topics (incomplete when persistence is off)."""
     _topics(ctx)
 
@@ -835,7 +798,7 @@ def _profile_document(
 ) -> dict[str, Any]:
     """Build the profile document/patch per the kernel ``x-opal-cli`` bindings: ``--in``
     supplies the whole file (exclusive with the field options); ``--shared``/``--module``
-    files feed the ``shared`` section and the own ``opal-event`` compartment."""
+    files feed the ``shared`` section and the own ``opal-bus`` compartment."""
     if in_file is not None and any(v is not None for v in (name, description, is_active, shared, module)):
         typer.echo("Error: --in is exclusive with --name/--description/--is-active/--shared/--module", err=True)
         raise typer.Exit(2)
@@ -851,7 +814,7 @@ def _profile_document(
     if shared is not None:
         body["shared"] = _read_snapshot_file(shared)
     if module is not None:
-        body.setdefault("modules", {})["opal-event"] = _read_snapshot_file(module)
+        body.setdefault("modules", {})["opal-bus"] = _read_snapshot_file(module)
     return body
 
 
@@ -873,7 +836,7 @@ def profiles_add(
     description: str = typer.Option(None, "--description"),
     is_active: bool | None = _IS_ACTIVE,
     shared: str = typer.Option(None, "--shared", help="Shared-values object file"),
-    module: str = typer.Option(None, "--module", help="opal-event compartment file"),
+    module: str = typer.Option(None, "--module", help="opal-bus compartment file"),
     if_match: str = _IFM,
 ) -> None:
     """Add a profile. Requires a matching If-Match (428 if omitted; auto-fetched here)."""
@@ -900,7 +863,7 @@ def profiles_update(
     description: str = typer.Option(None, "--description"),
     is_active: bool | None = _IS_ACTIVE,
     shared: str = typer.Option(None, "--shared", help="Shared-values object file"),
-    module: str = typer.Option(None, "--module", help="Partial opal-event compartment file"),
+    module: str = typer.Option(None, "--module", help="Partial opal-bus compartment file"),
     if_match: str = _IFM,
 ) -> None:
     """Partially update a profile (is_active: true activates it locally)."""

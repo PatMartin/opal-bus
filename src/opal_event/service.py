@@ -87,7 +87,7 @@ class EventService:
             logger.exception("startup retention cleanup failed")
         self.executor.start()
         self.broker.start()
-        self._retention_thread = threading.Thread(target=self._retention_loop, daemon=True, name="opal-event-retention")
+        self._retention_thread = threading.Thread(target=self._retention_loop, daemon=True, name="opal-bus-retention")
         self._retention_thread.start()
 
     def stop(self) -> None:

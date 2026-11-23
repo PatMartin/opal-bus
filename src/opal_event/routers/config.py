@@ -90,7 +90,7 @@ def _write_managed(path: Path, snapshot: ConfigSnapshot) -> None:
     the previous snapshot (temp file + fsync + rename)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(snapshot.model_dump(mode="json"), indent=2)
-    fd, tmp = tempfile.mkstemp(prefix=".opal-event-snapshot-", dir=str(path.parent))
+    fd, tmp = tempfile.mkstemp(prefix=".opal-bus-snapshot-", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(payload)

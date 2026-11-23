@@ -11,17 +11,17 @@ import yaml
 
 from opal_event.cli.client import OPERATIONS as CLI_OPERATIONS
 
-CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_event_v0.1.0.yaml"
+CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.5.0.yaml"
 SPA_MANIFEST_PATH = Path(__file__).resolve().parents[2] / "spa" / "src" / "api.operations.json"
 
-# Contract operations declared in v0.1.0 but not yet wired into the REST app. The v1.7.1
+# Contract operations declared in v0.5.0 but not yet wired into the REST app. The v1.7.1
 # migration landed surface-by-surface; now empty — full parity is enforced.
 PENDING_OPS: frozenset[str] = frozenset()
 
 
 @functools.lru_cache(maxsize=1)
 def load_contract_operations() -> dict[str, tuple[str, str]]:
-    """operationId -> (method, path) for the whole contract. opal_event_v0.1.0.yaml declares
+    """operationId -> (method, path) for the whole contract. opal_bus_v0.5.0.yaml declares
     shared endpoints as path-level ``$ref`` into ``shared/opal_kernel.yaml``'s
     ``components/pathItems`` — resolve those references so shared ops get the same parity
     checks as service-local ones."""
@@ -53,6 +53,41 @@ class TestContractCoverage:
     def test_contract_loads_operations_without_hardcoded_count(self):
         operations = load_contract_operations()
         assert operations, "Contract must define operations"
+
+    def _kernel(self) -> dict:
+        return yaml.safe_load((CONTRACT_PATH.parent / "shared" / "opal_kernel.yaml").read_text(encoding="utf-8"))
+
+    def test_v050_module_identity_declarations(self):
+        """v0.5.0 rename: document identity, snapshot module and profile compartment
+        all declare the opal-bus identity."""
+        spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+        assert spec["info"]["title"] == "Opal Bus API"
+        assert spec["info"]["version"] == "0.5.0"
+        assert spec["x-opal-snapshot"]["module"] == "opal-bus"
+        assert spec["x-opal-profile-namespace"]["compartment"] == "opal-bus"
+
+    def test_v050_persona_delete_declares_conflict(self):
+        """Kernel 0.5.0 added the 409 Conflict response to opal_persona_delete."""
+        delete = self._kernel()["components"]["pathItems"]["persona_item"]["delete"]
+        assert delete["operationId"] == "opal_persona_delete"
+        assert "409" in delete["responses"]
+
+    def test_v050_kernel_cli_bindings_retired(self):
+        """Kernel 0.5.0 removed the x-opal-cli binding table entirely; neither the
+        format extension nor any per-operation binding may remain."""
+        kernel = self._kernel()
+        assert "x-opal-cli-format" not in kernel
+
+        def walk(node):
+            if isinstance(node, dict):
+                assert "x-opal-cli" not in node
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(kernel)
 
     def test_stats_contract_includes_invalid_event_counter(self):
         spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))

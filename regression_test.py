@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Full regression test for a RUNNING opal-event service.
+"""Full regression test for a RUNNING opal-bus service.
 
-Covers: health/stats, event publish + history + delete, topics, rules CRUD + If-Match
+Covers: health/details.stats, event publish + history + remove, topics, rules CRUD + If-Match
 preconditions + dry-test, actions CRUD + manual execute, executions, settings GET+PUT/key,
 config snapshot save/load/validate, OPAL correlation headers, all three error shapes, scoped
 cursors, the REST->ZeroMQ->observer->rules->executor->DB pipeline, and the raw ZeroMQ
@@ -126,7 +126,7 @@ def run(name, fn):
 
 def t_connectivity():
     r = CLIENT.get("/api/v1/health/live")
-    check(r.status_code == 200, f"GET /health/live -> {r.status_code}; is opal-event-svc running?")
+    check(r.status_code == 200, f"GET /health/live -> {r.status_code}; is opal-bus-svc running?")
 
 
 def t_health_ready():
@@ -424,7 +424,7 @@ def t_config_snapshot_save_validate_load():
     result = r.json()
     snap = result["snapshot"]
     check(result["managed"] is False, "response destination must not write the managed snapshot")
-    check(snap.get("format_version") == "1.0.0" and snap.get("module") == "opal-event", f"bad snapshot envelope: {list(snap)}")
+    check(snap.get("format_version") == "1.0.0" and snap.get("module") == "opal-bus", f"bad snapshot envelope: {list(snap)}")
     check("actions" in snap["resources"] and "rules" in snap["resources"], f"bad snapshot resources: {list(snap['resources'])}")
     v = CLIENT.post("/api/v1/config/validate", json={"snapshot": snap})
     check(v.status_code == 200 and v.json()["valid"] is True, f"validate -> {v.status_code} {v.text[:200]}")
@@ -646,7 +646,7 @@ def main() -> int:
         CLIENT.get("/api/v1/health/live", timeout=10)
     except httpx.HTTPError as exc:
         print(f"FAIL connectivity -- cannot reach {API}: {exc}")
-        print("start the service first: opal-event-svc --config config/opal_event.yaml")
+        print("start the service first: opal-bus-svc --config config/opal_event.yaml")
         CLIENT.close()
         return 1
 

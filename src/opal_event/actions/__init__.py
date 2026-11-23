@@ -135,7 +135,7 @@ def communicate_bounded(
     stdout = BoundedBuffer(max_output_bytes)
     stderr = BoundedBuffer(max_output_bytes)
     if stdin_data is not None:
-        threading.Thread(target=_feed_stdin, args=(proc.stdin, stdin_data), daemon=True, name="opal-event-in").start()
+        threading.Thread(target=_feed_stdin, args=(proc.stdin, stdin_data), daemon=True, name="opal-bus-in").start()
     elif proc.stdin is not None:
         proc.stdin.close()
     if sys.platform == "win32":
@@ -210,8 +210,8 @@ def _capture_windows(proc, stdout: BoundedBuffer, stderr: BoundedBuffer, timeout
     CancelIoEx during incomplete-capture cleanup (closing a pipe handle with a pending read
     would itself block). Bounded: joins are time-capped end-to-end."""
     readers = [
-        threading.Thread(target=_drain_stream, args=(proc.stdout, stdout), daemon=True, name="opal-event-out"),
-        threading.Thread(target=_drain_stream, args=(proc.stderr, stderr), daemon=True, name="opal-event-err"),
+        threading.Thread(target=_drain_stream, args=(proc.stdout, stdout), daemon=True, name="opal-bus-out"),
+        threading.Thread(target=_drain_stream, args=(proc.stderr, stderr), daemon=True, name="opal-bus-err"),
     ]
     for t in readers:
         t.start()

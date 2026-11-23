@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Isolated end-to-end regression: provisions a throwaway opal-event service on ephemeral
+# Isolated end-to-end regression: provisions a throwaway opal-bus service on ephemeral
 # 127.0.0.1 ports (temp config + temp SQLite DB), runs regression_test.py against it, then
 # tears everything down. Used by the e2e-regression CI job; also runnable locally.
 # It can never touch a shared/production service: the REST/ZMQ endpoints are generated here.
@@ -65,13 +65,13 @@ unset OPAL_EVENT_API_TOKEN || true
 # --no-env-file keeps ./.env from overriding the isolated config (OPAL_EVENT_HOST/
 # PORT/ZMQ_*/DATABASE would otherwise steal the service from the ephemeral ports).
 env -u OPAL_EVENT_CONFIG -u OPAL_EVENT_HOST -u OPAL_EVENT_PORT -u OPAL_EVENT_ZMQ_SUBSCRIBERS -u OPAL_EVENT_DATABASE \
-  opal-event-svc --no-env-file --config "${TMPDIR_NATIVE}/opal_event.yaml" --log-level error &
+  opal-bus-svc --no-env-file --config "${TMPDIR_NATIVE}/opal_event.yaml" --log-level error &
 SVC_PID=$!
 
 deadline=$((SECONDS + 30))
 until curl -fsS --max-time 2 "${OPAL_EVENT_API_URL}/api/v1/health/ready" >/dev/null 2>&1; do
   if ! kill -0 "${SVC_PID}" 2>/dev/null; then
-    echo "opal-event-svc exited during startup" >&2
+    echo "opal-bus-svc exited during startup" >&2
     exit 1
   fi
   if (( SECONDS >= deadline )); then

@@ -31,7 +31,7 @@ export default function SnapshotPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `opal-event-snapshot-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+      a.download = `opal-bus-snapshot-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {

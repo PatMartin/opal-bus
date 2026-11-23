@@ -229,7 +229,7 @@ class Broker:
             self._authenticator.allow("127.0.0.1")
             # Merge the externally configured allowlist (if any) with our own first-party ephemeral
             # key so internal connectors always work regardless of the external allowlist contents.
-            self._curve_tempdir = tempfile.TemporaryDirectory(prefix="opal-event-curve-")
+            self._curve_tempdir = tempfile.TemporaryDirectory(prefix="opal-bus-curve-")
             if curve.authorized_client_keys_file:
                 for name in os.listdir(curve.authorized_client_keys_file):
                     if name.endswith(".key"):
@@ -248,12 +248,12 @@ class Broker:
         self._observer_sub.connect(self._settings.subscribers)
 
         self._stop.clear()
-        self._proxy_thread = threading.Thread(target=self._run_proxy, name="opal-event-zmq-proxy", daemon=True)
-        self._observer_thread = threading.Thread(target=self._run_observer, name="opal-event-zmq-observer", daemon=True)
+        self._proxy_thread = threading.Thread(target=self._run_proxy, name="opal-bus-zmq-proxy", daemon=True)
+        self._observer_thread = threading.Thread(target=self._run_observer, name="opal-bus-zmq-observer", daemon=True)
         self._publisher_thread = threading.Thread(
             target=self._run_publisher,
             args=(curve, ephemeral_public, ephemeral_secret),
-            name="opal-event-zmq-publisher",
+            name="opal-bus-zmq-publisher",
             daemon=True,
         )
         self._proxy_thread.start()

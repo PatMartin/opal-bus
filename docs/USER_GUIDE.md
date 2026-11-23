@@ -40,7 +40,7 @@ There are three ways to interact with `opal_event`, and all three expose the ful
 | Interface | Use it for | Entry point |
 |---|---|---|
 | REST API | Integrations, automation, third-party services | `http://<host>:8080/api/v1/...`, interactive docs at `/docs` |
-| CLI | Terminal administration, shell scripts, CI/CD | `opal event <command>` or `opal-event <command>` |
+| CLI | Terminal administration, shell scripts, CI/CD | `opal bus <command>` or `opal-bus <command>` |
 | Web SPA | Browser-based monitoring, testing, and configuration | `http://<host>:5173` (dev) or web server root |
 
 ---
@@ -78,7 +78,7 @@ There are three ways to interact with `opal_event`, and all three expose the ful
 | **Internal Observer** | A service-owned subscriber connected to the broker that validates events, persists history, evaluates rules, and enqueues actions. | |
 | **Hot Reloading** | Live configuration reload for rules, actions, execution parameters, and persistence settings without restarting the service. | Managed via file watcher (`watchfiles`) or REST API mutations |
 | **Portable Settings** | The runtime-tunable subset of configuration that carries no machine-specific bindings, secrets, or file paths. | `max_workers`, `queue_size`, `event_mode`, `retention_days` |
-| **Config Backup** | A portable, version-controllable JSON bundle containing all rules, actions, and portable settings. | Format version 1 export/import bundle |
+| **Config Snapshot** | A portable, version-controllable JSON bundle containing all rules, actions, and portable settings. | Saved/loaded via `/api/v1/config/save|load|validate` |
 | **Optimistic Concurrency** | Concurrency control using strong `ETag` revisions and `If-Match` headers to prevent lost updates across concurrent clients. | HTTP `428 Precondition Required`, `412 Precondition Failed` |
 | **OPAL Context Headers** | Suite-standard correlation identifiers (`X-Opal-Session-Id`, `X-Opal-Transaction-Id`, `X-Opal-Causation-Id`, `X-Opal-Request-Id`) traced across hops. | |
 
@@ -93,7 +93,7 @@ Topics follow a hierarchical dot-separated namespace. In the rule engine, two ma
 
 > **Contrast with ZeroMQ SUB sockets:** ZeroMQ subscriptions operate on raw byte prefixes. Subscribing to
 > `prefix.` in ZeroMQ receives all descendants, but subscribing to `prefix` would also receive `prefixother`.
-> The OPAL Event rule engine strictly adheres to dot-boundary semantics.
+> The OPAL Bus rule engine strictly adheres to dot-boundary semantics.
 
 ### Condition operators
 
@@ -115,7 +115,7 @@ when testing `exists` with `value: false`.
 
 ### Action types and templating
 
-OPAL Event supports three action types:
+OPAL Bus supports three action types:
 
 1. **Shell Action (`shell`)**: Executes local binaries or scripts (`exec`, `sh`, `bash`, `cmd`, `powershell`).
    Always executed with `shell=False` (arguments passed as an `argv` array) in an isolated process group.
@@ -148,7 +148,7 @@ Placeholders enclosed in `{{ ... }}` are evaluated against the triggering event:
 ### 2.2 Install from source
 
 ```bash
-cd /gh/opal/opal-event
+cd /gh/opal/opal-bus
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
@@ -158,9 +158,9 @@ This installs three console commands:
 
 | Command | Purpose |
 |---|---|
-| `opal-event-svc` | The core service runtime (REST API, ZeroMQ broker, executor, observer) |
-| `opal` | The unified OPAL CLI (`opal event ...`) |
-| `opal-event` | Standalone shortcut for the `opal event` CLI |
+| `opal-bus-svc` | The core service runtime (REST API, ZeroMQ broker, executor, observer) |
+| `opal` | The unified OPAL CLI (`opal bus ...`) |
+| `opal-bus` | Standalone shortcut for the `opal bus` CLI |
 
 ### 2.3 Directory and configuration setup
 
@@ -190,17 +190,17 @@ a ready-to-use starter; only `persistence.database` is strictly required.
 Start the core service:
 
 ```bash
-opal-event-svc --config config/opal_event.yaml --log-level info
+opal-bus-svc --config config/opal_event.yaml --log-level info
 ```
 
 Alternatively, let the CLI manage it in the background with pidfile/log bookkeeping
 (`logs/opal_event.pid`, `logs/opal_event.log`):
 
 ```bash
-opal event service start
+opal bus service start
 ```
 
-On startup, `opal-event-svc`:
+On startup, `opal-bus-svc`:
 1. Validates the YAML configuration file.
 2. Initializes the SQLite database (`var/opal_event.db`) in WAL mode and creates tables if missing.
 3. Binds the ZeroMQ XSUB (publishers) and XPUB (subscribers) sockets.
@@ -222,20 +222,20 @@ In a separate terminal, test the service using the CLI:
 
 ```bash
 # Verify health
-opal event info health
+opal bus service health
 
 # Verify liveness and readiness
-opal event info health --live
-opal event info health --ready
+opal bus service health --live
+opal bus service health --ready
 
 # Inspect metrics
-opal event info health
+opal bus service health
 
 # Publish a test event
-opal event publish test.hello --data-json '{"message": "world"}'
+opal bus event publish test.hello --data-json '{"message": "world"}'
 
 # List recent events
-opal event list --limit 5
+opal bus event list --limit 5
 ```
 
 ### 2.7 Running the Web SPA
@@ -265,19 +265,19 @@ file server configured to reverse-proxy `/api` to the REST backend.
 
 ### 2.8 Running as a systemd service (Linux)
 
-Create `/etc/systemd/system/opal-event.service`:
+Create `/etc/systemd/system/opal-bus.service`:
 
 ```ini
 [Unit]
-Description=Opal Event Service
+Description=Opal Bus Service
 After=network.target
 
 [Service]
 Type=simple
 User=opal
-WorkingDirectory=/opt/opal-event
+WorkingDirectory=/opt/opal-bus
 Environment=OPAL_EVENT_API_TOKEN=your-secure-token
-ExecStart=/opt/opal-event/.venv/bin/opal-event-svc --config /opt/opal-event/config/opal_event.yaml --log-level info
+ExecStart=/opt/opal-bus/.venv/bin/opal-bus-svc --config /opt/opal-bus/config/opal_event.yaml --log-level info
 Restart=on-failure
 RestartSec=3
 
@@ -289,8 +289,8 @@ Enable and start the service:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now opal-event
-sudo systemctl status opal-event
+sudo systemctl enable --now opal-bus
+sudo systemctl status opal-bus
 ```
 
 ### 2.9 Upgrading
@@ -298,9 +298,9 @@ sudo systemctl status opal-event
 ```bash
 git pull
 pip install -e ".[dev]"
-opal event config save --out snapshot_pre_upgrade.json
-sudo systemctl restart opal-event
-opal event info health --ready
+opal bus config save --out snapshot_pre_upgrade.json
+sudo systemctl restart opal-bus
+opal bus service health --ready
 ```
 
 ---
@@ -352,7 +352,7 @@ flowchart TD
 
     subgraph Management["Management & APIs"]
         FASTAPI["FastAPI REST API\n(/api/v1/*)"]
-        CLI["CLI (opal event)"]
+        CLI["CLI (opal bus)"]
         SPA["React SPA"]
         CLI --> FASTAPI
         SPA --> FASTAPI
@@ -385,7 +385,7 @@ sequenceDiagram
 
     alt REST Ingress
         Client->>API: POST /api/v1/event/
-        API->>API: Generate ID, timestamp, assign source='opal-event-rest'
+        API->>API: Generate ID, timestamp, assign source='opal-bus-rest'
         API->>Broker: PUB [topic, json_envelope]
         API-->>Client: 202 Accepted (Receipt)
     else Direct ZeroMQ Ingress
@@ -553,7 +553,7 @@ rules:
 
 ## 5. REST API reference
 
-The REST API implements OpenAPI 3.1 as defined in `openapi/opal_event_v0.1.0.yaml`. All routes reside under
+The REST API implements OpenAPI 3.1 as defined in `openapi/opal_bus_v0.5.0.yaml`. All routes reside under
 `/api/v1`, collection endpoints use trailing slashes, and authentication uses standard bearer tokens:
 
 ```
@@ -881,21 +881,18 @@ Returns the live, portable configuration subset with an `ETag` header.
 curl -s -i http://127.0.0.1:8080/api/v1/setting/
 ```
 
-#### `PATCH /api/v1/setting/` — Update portable settings
+#### `PUT /api/v1/setting/{key}` — Set one portable setting
 
-Updates execution and persistence parameters live. Requires `If-Match`.
+Sets a single dotted-key setting live (`GET`/`DELETE` on the same path read or remove the
+override). Requires `If-Match`.
 
 ```bash
 ETAG=$(curl -sI http://127.0.0.1:8080/api/v1/setting/ | grep -i etag | tr -d '\r\n' | awk '{print $2}')
 
-curl -s -X PATCH http://127.0.0.1:8080/api/v1/setting/ \
+curl -s -X PUT http://127.0.0.1:8080/api/v1/setting/execution.max_workers \
   -H "If-Match: $ETAG" \
   -H "Content-Type: application/json" \
-  -d '{
-    "execution": {
-      "max_workers": 8
-    }
-  }'
+  -d '{"value": 8}'
 ```
 
 ---
@@ -950,7 +947,7 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/config/load \
 
 ## 6. ZeroMQ wire protocol & event bus
 
-For high-throughput, low-latency inter-service communication, OPAL Event implements the ZeroMQ wire
+For high-throughput, low-latency inter-service communication, OPAL Bus implements the ZeroMQ wire
 protocol specified in `specs/zeromq_protocol.md`.
 
 ### 6.1 Topology
@@ -1067,7 +1064,7 @@ To secure ZeroMQ traffic on untrusted networks:
 
 ## 7. CLI reference
 
-The `opal event` CLI provides complete management from the terminal. See [`docs/CLI.md`](./CLI.md)
+The `opal bus` CLI provides complete management from the terminal. See [`docs/CLI.md`](./CLI.md)
 for the full parameter reference, walkthroughs, and scripting tips.
 
 ### 7.1 Command tree
@@ -1075,8 +1072,8 @@ for the full parameter reference, walkthroughs, and scripting tips.
 ```text
 
 opal
-└── event (alias: opal-event)
-    │   [Global Options & Flags — place after "event", before the subcommand]
+└── bus (alias: opal-bus)
+    │   [Global Options & Flags — place after "bus", before the subcommand]
     │   ├── --api-url <url>                     REST API base URL [env: OPAL_EVENT_API_URL]
     │   ├── --token <token>                     Bearer token [env: OPAL_EVENT_API_TOKEN]
     │   ├── --json                              Output raw JSON (flag)
@@ -1087,42 +1084,28 @@ opal
     │   ├── --env-file <path>                   Load this dotenv file instead of ./.env
     │   └── --no-env-file                       Disable dotenv loading and .env initialization
     │
-    ├── publish <topic>                         Publish event to the bus
-    │   ├── --data-json <json>                  (required) Event data JSON
-    │   ├── [--id <uuid>]                       Explicit event UUID
-    │   ├── [--source <src>]                    Event source [default: opal-event-rest]
-    │   └── [--timestamp <rfc3339>]             Timestamp [default: now]
-    │
-    ├── list                                    List stored events (alias of `history list`)
-    │   ├── [--limit <int>]                     Max items, 1–200 [default: 50]
-    │   ├── [--topic <topic>]                   Topic exact filter
-    │   ├── [--source <src>]                    Source filter
-    │   ├── [--from <rfc3339>]                  Created >= timestamp
-    │   └── [--to <rfc3339>]                    Created <= timestamp
-    │
-    ├── get <event_id>                          Get stored event by ID (alias of `history show`)
-    ├── delete <event_id>                       Delete stored event by ID (alias of `history remove`)
-    ├── clear                                   Clear all stored events (alias of `history clear`)
-    ├── topics                                  List observed topics (alias of `history topics`)
+    ├── event                                   Stored events & observed topics
+    │   ├── publish <topic>                     Publish event to the bus
+    │   │   ├── --data-json <json>              (required) Event data JSON
+    │   │   ├── [--id <uuid>]                   Explicit event UUID
+    │   │   ├── [--source <src>]                Event source [default: opal-bus-rest]
+    │   │   └── [--timestamp <rfc3339>]         Timestamp [default: now]
+    │   ├── list                                List stored events
+    │   │   ├── [--limit <int>]                 Max items, 1–200 [default: 50]
+    │   │   ├── [--topic <topic>]               Topic exact filter
+    │   │   ├── [--source <src>]                Source filter
+    │   │   ├── [--from <rfc3339>]              Created >= timestamp
+    │   │   └── [--to <rfc3339>]                Created <= timestamp
+    │   ├── get <event_id>                      Get stored event by ID
+    │   ├── remove <event_id>                   Delete stored event by ID
+    │   ├── clear                               Clear all stored events
+    │   └── topics                              List observed topics
     │
     ├── log                                     Tail the managed service log
     │   ├── [--lines <n>]                       Last N lines [default: 20]
     │   └── [--follow/--no-follow]              Keep tailing (Ctrl+C to exit)
     ├── tree                                    Print this command tree, generated live
     │   └── [--ascii]                           Plain ASCII instead of rich output
-    │
-    ├── history                                 Stored-event history
-    │   ├── list                                (same options as `list`)
-    │   ├── show <event_id>
-    │   ├── remove <event_id>
-    │   ├── clear
-    │   └── topics
-    │
-    ├── info                                    Service identity, health, and metrics
-    │   ├── get                                 Service identity (name, version, API version)
-    │   ├── ping                                Liveness ping (no auth)
-    │   ├── health [--live | --ready]           Health summary, or liveness/readiness probe
-    │   └── stats                               Runtime metrics and counters
     │
     ├── rules
     │   ├── list                                List rules (bounded catalog)
@@ -1217,7 +1200,8 @@ opal
     │   └── validate                            Validate a snapshot (or live config)
     │       └── [--in <path>]
     │
-    └── service                                 Manage the local opal-event-svc process
+    └── service                                 Manage the local opal-bus-svc process
+        ├── health [--live | --ready]           Health summary, or liveness/readiness probe
         ├── start                               Start (or restart) the managed server
         │   ├── [--config <path>]               YAML config file [env: OPAL_EVENT_CONFIG]
         │   └── [--append]                      Append to log instead of truncating
@@ -1231,45 +1215,45 @@ opal
 
 ```bash
 # Health & operational stats
-opal event info health
-opal event info health --live
-opal event info health --ready
-opal event info health
+opal bus service health
+opal bus service health --live
+opal bus service health --ready
+opal bus service health
 
 # Publishing & viewing events
-opal event publish <topic> --data-json '<json>'
-opal event list [--limit N] [--topic T]
-opal event get <event_id>
-opal event delete <event_id>
-opal event clear
-opal event topics
+opal bus event publish <topic> --data-json '<json>'
+opal bus event list [--limit N] [--topic T]
+opal bus event get <event_id>
+opal bus event remove <event_id>
+opal bus event clear
+opal bus event topics
 
 # Rules
-opal event rules list
-opal event rules get <rule_id>
-opal event rules create --json '<json>'
-opal event rules update <rule_id> --json '<patch>'
-opal event rules delete <rule_id>
-opal event rules test <rule_id> --event-json '<sample_event>'
+opal bus rules list
+opal bus rules get <rule_id>
+opal bus rules create --json '<json>'
+opal bus rules update <rule_id> --json '<patch>'
+opal bus rules delete <rule_id>
+opal bus rules test <rule_id> --event-json '<sample_event>'
 
 # Actions
-opal event actions list
-opal event actions get <action_id>
-opal event actions create --json '<json>'
-opal event actions update <action_id> --json '<patch>'
-opal event actions delete <action_id>
-opal event actions execute <action_id> --event-json '<sample_event>'
+opal bus actions list
+opal bus actions get <action_id>
+opal bus actions create --json '<json>'
+opal bus actions update <action_id> --json '<patch>'
+opal bus actions delete <action_id>
+opal bus actions execute <action_id> --event-json '<sample_event>'
 
 # Executions history
-opal event executions list [--status S] [--action-id A]
-opal event executions get <execution_id>
+opal bus executions list [--status S] [--action-id A]
+opal bus executions get <execution_id>
 
 # Settings & snapshots
-opal event config setting list
-opal event config setting set --name execution.queue_size --value 150
-opal event config save --out snapshot.json
-opal event config validate --in snapshot.json
-opal event config load --in snapshot.json
+opal bus config setting list
+opal bus config setting set --name execution.queue_size --value 150
+opal bus config save --out snapshot.json
+opal bus config validate --in snapshot.json
+opal bus config load --in snapshot.json
 ```
 
 ---
@@ -1280,7 +1264,7 @@ The React SPA provides a comprehensive browser-based dashboard.
 
 ### 8.1 Sidebar controls
 
-- **Navigation tabs**: Health, Events, Rules, Actions, Executions, Settings.
+- **Navigation tabs**: Health, Events, Rules, Actions, Personas, Profiles, Executions, Settings, Snapshots.
 - **API Token**: Stored in browser `localStorage`. When set, all requests carry `Authorization: ******
 - **Correlation ID Inputs**:
   - `X-Opal-Session-Id`
@@ -1321,9 +1305,9 @@ by the observer because their frame count or event contents are invalid.
 #### Settings tab
 - **Runtime Settings Editor**: Live tuning of `max_workers`, `queue_size`, timeouts, and persistence modes.
 
-#### Backup tab
-- **Export**: Download the portable configuration (settings, actions, rules) as JSON.
-- **Import**: Upload-based validation (errors and warnings shown), explicit confirmation, atomic import with optimistic-concurrency `If-Match`.
+#### Snapshots tab
+- **Save**: Download the portable configuration snapshot (settings, actions, rules) as JSON.
+- **Validate / Load**: Upload-based validation (errors and warnings shown), explicit confirmation, atomic load with optimistic-concurrency `If-Match`.
 
 ---
 
@@ -1342,7 +1326,7 @@ Connect voice command detections from `opal_listener` to automated physical acti
    ```
 2. In `opal_event`, create an HTTP action calling your light controller:
    ```bash
-   opal event actions create --json '{
+   opal bus actions create --json '{
      "id": "turn_on_light_http",
      "type": "http",
      "enabled": true,
@@ -1354,7 +1338,7 @@ Connect voice command detections from `opal_listener` to automated physical acti
    ```
 3. Register a rule matching the intent:
    ```bash
-   opal event rules create --json '{
+   opal bus rules create --json '{
      "id": "handle_light_on",
      "enabled": true,
      "topic": "opal.listen.intent.match",
@@ -1371,7 +1355,7 @@ Detect an unauthorized person on camera, play an audible announcement, and trigg
 
 ```bash
 # 1. Shell action for audio announcement
-opal event actions create --json '{
+opal bus actions create --json '{
   "id": "speak_alert",
   "type": "shell",
   "enabled": true,
@@ -1381,7 +1365,7 @@ opal event actions create --json '{
 }'
 
 # 2. Rule executing both speech and notification
-opal event rules create --json '{
+opal bus rules create --json '{
   "id": "security_perimeter_breach",
   "enabled": true,
   "topic": "vision.detection.*",
@@ -1407,7 +1391,7 @@ def process_temperature(event: dict) -> dict:
 
 Register the action:
 ```bash
-opal event actions create --json '{
+opal bus actions create --json '{
   "id": "calc_temp_action",
   "type": "python",
   "enabled": true,
@@ -1424,13 +1408,13 @@ When `persistence.event_mode` is enabled (`all` or `matched`), events are persis
 
 ```bash
 # 1. List recent events for a topic to identify its ID
-opal event list --topic vision.object.detected --limit 5
+opal bus event list --topic vision.object.detected --limit 5
 
 # 2. Inspect the event payload
-opal event get 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
+opal bus event get 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
 
 # 3. Delete the specific event
-opal event delete 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
+opal bus event remove 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
 # Output: Deleted event '7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c'.
 ```
 
@@ -1444,7 +1428,7 @@ curl -s -i -X DELETE http://127.0.0.1:8080/api/v1/event/7b8d9c2e-4f1a-4e3b-9a8c-
 To clear the entire event history while preserving action execution audit logs:
 
 ```bash
-opal event clear
+opal bus event clear
 # Output: Cleared all events.
 ```
 
@@ -1475,14 +1459,14 @@ TXN_ID="txn-$(uuidgen)"
 export OPAL_TRANSACTION_ID="$TXN_ID"
 
 # Requests initiated with this variable will carry X-Opal-Transaction-Id
-opal event publish sensor.reading --data-json '{"val": 42}'
+opal bus event publish sensor.reading --data-json '{"val": 42}'
 ```
 
 ---
 
 ## 11. Testing
 
-The `opal-event` test suite validates contracts, concurrency, broker mechanics, security, and
+The `opal-bus` test suite validates contracts, concurrency, broker mechanics, security, and
 end-to-end event execution.
 
 ### Running tests
@@ -1510,8 +1494,8 @@ cd spa && npx tsc -b
 
 ### Common issues and remedies
 
-#### 1. `Error: cannot reach Opal Event API`
-- Verify `opal-event-svc` is running (`systemctl status opal-event` or check process table).
+#### 1. `Error: cannot reach Opal Bus API`
+- Verify `opal-bus-svc` is running (`systemctl status opal-bus` or check process table).
 - Verify the API URL: `echo $OPAL_EVENT_API_URL` (default: `http://127.0.0.1:8080`).
 
 #### 2. `HTTP 401 Unauthorized`
@@ -1525,7 +1509,7 @@ cd spa && npx tsc -b
 
 #### 4. Executions dropped (`status: dropped`, `error_code: queue_full`)
 - The executor queue has overflowed because actions are executing slower than events are arriving.
-- Increase `execution.max_workers` and/or `execution.queue_size` via `opal event config setting set`.
+- Increase `execution.max_workers` and/or `execution.queue_size` via `opal bus config setting set`.
 - Optimize external shell scripts and HTTP targets to complete faster.
 
 #### 5. HTTP Action fails with `destination_not_allowed`
@@ -1542,42 +1526,42 @@ cd spa && npx tsc -b
 
 | Operation ID | Method & Path | CLI Command | Web GUI Location | Precondition |
 |---|---|---|---|---|
-| `post_api_v1_events` | `POST /api/v1/event/` | `opal event publish` | Events tab → Publish modal | None |
-| `get_api_v1_events` | `GET /api/v1/event/` | `opal event list` | Events tab → Event history | None |
-| `delete_api_v1_events` | `DELETE /api/v1/event/` | `opal event clear` | Events tab → Clear all events | None |
-| `get_api_v1_events_id` | `GET /api/v1/event/{id}` | `opal event get` | Events tab → View details | None |
-| `delete_api_v1_events_id` | `DELETE /api/v1/event/{id}` | `opal event delete` | Events tab → Delete event | None |
-| `get_api_v1_topics` | `GET /api/v1/topic/` | `opal event topics` | Events tab → Topic dropdown | ETag |
-| `get_api_v1_rules` | `GET /api/v1/rule/` | `opal event rules list` | Rules tab → Rule catalog | ETag |
-| `post_api_v1_rules` | `POST /api/v1/rule/` | `opal event rules create` | Rules tab → Create rule | None |
-| `get_api_v1_rules_id` | `GET /api/v1/rule/{id}` | `opal event rules get` | Rules tab → View rule | ETag |
-| `patch_api_v1_rules_rule_id`| `PATCH /api/v1/rule/{id}` | `opal event rules update` | Rules tab → Toggle / Edit | `If-Match` |
-| `delete_api_v1_rules_id` | `DELETE /api/v1/rule/{id}` | `opal event rules delete` | Rules tab → Delete button | `If-Match` |
-| `post_api_v1_rules_id_test`| `POST /api/v1/rule/{id}/test`| `opal event rules test` | Rules tab → Test dry-run | None |
-| `get_api_v1_actions` | `GET /api/v1/action/` | `opal event actions list` | Actions tab → Action list | ETag |
-| `post_api_v1_actions` | `POST /api/v1/action/` | `opal event actions create` | Actions tab → Create action | None |
-| `get_api_v1_actions_id` | `GET /api/v1/action/{id}` | `opal event actions get` | Actions tab → View action | ETag |
-| `patch_api_v1_actions_action_id`| `PATCH /api/v1/action/{id}`| `opal event actions update` | Actions tab → Toggle / Edit | `If-Match` |
-| `delete_api_v1_actions_id`| `DELETE /api/v1/action/{id}`| `opal event actions delete` | Actions tab → Delete button | `If-Match` |
-| `post_api_v1_actions_id_execute`| `POST /api/v1/action/{id}/execute`| `opal event actions execute`| Actions tab → Execute modal | None |
-| `get_api_v1_executions` | `GET /api/v1/execution/` | `opal event executions list`| Executions tab → History | None |
-| `get_api_v1_executions_id`| `GET /api/v1/execution/{id}`| `opal event executions get` | Executions tab → Details modal | None |
-| `opal_setting_list` | `GET /api/v1/setting/` | `opal event config setting list` | Settings tab → View settings | ETag |
+| `post_api_v1_events` | `POST /api/v1/event/` | `opal bus event publish` | Events tab → Publish modal | None |
+| `get_api_v1_events` | `GET /api/v1/event/` | `opal bus event list` | Events tab → Event history | None |
+| `delete_api_v1_events` | `DELETE /api/v1/event/` | `opal bus event clear` | Events tab → Clear all events | None |
+| `get_api_v1_events_id` | `GET /api/v1/event/{id}` | `opal bus event get` | Events tab → View details | None |
+| `delete_api_v1_events_id` | `DELETE /api/v1/event/{id}` | `opal bus event remove` | Events tab → Delete event | None |
+| `get_api_v1_topics` | `GET /api/v1/topic/` | `opal bus event topics` | Events tab → Topic dropdown | ETag |
+| `get_api_v1_rules` | `GET /api/v1/rule/` | `opal bus rules list` | Rules tab → Rule catalog | ETag |
+| `post_api_v1_rules` | `POST /api/v1/rule/` | `opal bus rules create` | Rules tab → Create rule | None |
+| `get_api_v1_rules_id` | `GET /api/v1/rule/{id}` | `opal bus rules get` | Rules tab → View rule | ETag |
+| `patch_api_v1_rules_rule_id`| `PATCH /api/v1/rule/{id}` | `opal bus rules update` | Rules tab → Toggle / Edit | `If-Match` |
+| `delete_api_v1_rules_id` | `DELETE /api/v1/rule/{id}` | `opal bus rules delete` | Rules tab → Delete button | `If-Match` |
+| `post_api_v1_rules_id_test`| `POST /api/v1/rule/{id}/test`| `opal bus rules test` | Rules tab → Test dry-run | None |
+| `get_api_v1_actions` | `GET /api/v1/action/` | `opal bus actions list` | Actions tab → Action list | ETag |
+| `post_api_v1_actions` | `POST /api/v1/action/` | `opal bus actions create` | Actions tab → Create action | None |
+| `get_api_v1_actions_id` | `GET /api/v1/action/{id}` | `opal bus actions get` | Actions tab → View action | ETag |
+| `patch_api_v1_actions_action_id`| `PATCH /api/v1/action/{id}`| `opal bus actions update` | Actions tab → Toggle / Edit | `If-Match` |
+| `delete_api_v1_actions_id`| `DELETE /api/v1/action/{id}`| `opal bus actions delete` | Actions tab → Delete button | `If-Match` |
+| `post_api_v1_actions_id_execute`| `POST /api/v1/action/{id}/execute`| `opal bus actions execute`| Actions tab → Execute modal | None |
+| `get_api_v1_executions` | `GET /api/v1/execution/` | `opal bus executions list`| Executions tab → History | None |
+| `get_api_v1_executions_id`| `GET /api/v1/execution/{id}`| `opal bus executions get` | Executions tab → Details modal | None |
+| `opal_setting_list` | `GET /api/v1/setting/` | `opal bus config setting list` | Settings tab → View settings | ETag |
 | 
-| `opal_setting_get` | `GET /api/v1/setting/{key}` | `opal event config setting show --name KEY` | Settings tab → Key editor | None |
-| `opal_setting_put` | `PUT /api/v1/setting/{key}` | `opal event config setting set --name KEY --value JSON` | Settings tab → Key editor | `If-Match` |
-| `opal_setting_delete`| `DELETE /api/v1/setting/{key}` | `opal event config setting remove --name KEY` | Settings tab → Key editor | `If-Match` |
-| `opal_config_save`| `POST /api/v1/config/save` | `opal event config save` | Snapshots tab → Save | None |
-| `opal_config_validate`| `POST /api/v1/config/validate`| `opal event config validate`| Snapshots tab → Validate | None |
-| `opal_config_load`| `POST /api/v1/config/load` | `opal event config load` | Snapshots tab → Load | `If-Match` |
-| `opal_health_get` | `GET /api/v1/health/` | `opal event info health` | Health tab → Summary | None |
+| `opal_setting_get` | `GET /api/v1/setting/{key}` | `opal bus config setting show --name KEY` | Settings tab → Key editor | None |
+| `opal_setting_put` | `PUT /api/v1/setting/{key}` | `opal bus config setting set --name KEY --value JSON` | Settings tab → Key editor | `If-Match` |
+| `opal_setting_delete`| `DELETE /api/v1/setting/{key}` | `opal bus config setting remove --name KEY` | Settings tab → Key editor | `If-Match` |
+| `opal_config_save`| `POST /api/v1/config/save` | `opal bus config save` | Snapshots tab → Save | None |
+| `opal_config_validate`| `POST /api/v1/config/validate`| `opal bus config validate`| Snapshots tab → Validate | None |
+| `opal_config_load`| `POST /api/v1/config/load` | `opal bus config load` | Snapshots tab → Load | `If-Match` |
+| `opal_health_get` | `GET /api/v1/health/` | `opal bus service health` | Health tab → Summary | None |
 
-| `opal_health_live_get` | `GET /api/v1/health/live` | `opal event info health --live` | Health tab → Liveness badge | None |
-| `opal_health_ready_get`| `GET /api/v1/health/ready` | `opal event info health --ready` | Health tab → Readiness badge | None |
+| `opal_health_live_get` | `GET /api/v1/health/live` | `opal bus service health --live` | Health tab → Liveness badge | None |
+| `opal_health_ready_get`| `GET /api/v1/health/ready` | `opal bus service health --ready` | Health tab → Readiness badge | None |
 
 ## 14. Cookbook
 
 Twenty runnable recipes — subscriber tailing, rule dry-runs, fan-out dispatch, live
 rule toggles, the execution audit trail, `input_schema` drops, per-key settings,
 backup round-trips, payload bounds, and direct wire publishing — all with nothing but
-`opal-event` installed. See **[COOKBOOK.md](COOKBOOK.md)**.
+`opal-bus` installed. See **[COOKBOOK.md](COOKBOOK.md)**.

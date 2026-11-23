@@ -1,10 +1,10 @@
-# Opal Event v1 — ZeroMQ Wire Protocol
+# Opal Bus v1 — ZeroMQ Wire Protocol
 
 **Status:** v1 companion specification to `opal_event.yaml` (OpenAPI 3.1). REST covers management and REST event ingress; ZeroMQ is a separate transport, not an HTTP API.
 
 ## Architecture
 
-- `opal-event-svc` binds an **XSUB** inbound endpoint (default `tcp://127.0.0.1:5555`) and an **XPUB** outbound endpoint (default `tcp://127.0.0.1:5556`). Producers use PUB and connect to XSUB; consumers use SUB and connect to XPUB. Names in the YAML configuration are `zeromq.publishers` (inbound producers) and `zeromq.subscribers` (outbound subscribers).
+- `opal-bus-svc` binds an **XSUB** inbound endpoint (default `tcp://127.0.0.1:5555`) and an **XPUB** outbound endpoint (default `tcp://127.0.0.1:5556`). Producers use PUB and connect to XSUB; consumers use SUB and connect to XPUB. Names in the YAML configuration are `zeromq.publishers` (inbound producers) and `zeromq.subscribers` (outbound subscribers).
 - Proxy forwards multipart messages and propagates downstream subscription filters to upstream publishers. The internal observer must receive all events independently (for example, a capture path feeding an internal SUB/processor). It may not block the forwarding path.
 - REST POST `/api/v1/events` publishes through a service-owned PUB connector to the inbound XSUB endpoint. A service-owned internal all-topics observer normalizes, validates, logs and evaluates rule matches. Delivery to the observer is also best-effort.
 - Connecting does not imply all subscriptions have propagated. PUB/SUB suffers **slow-joiner** loss. There are no producer or consumer acknowledgments, durable queues, automatic replay, or delivery ordering guarantees across publishers.
@@ -31,7 +31,7 @@ Frame 2: {"topic":"vision.object.detected","source":"opal-look","data":{"object"
 
 ## Metadata normalization and REST distinctions
 
-- For REST ingress, `id` defaults to a new UUID, `source` defaults to `opal-event-rest`, and `timestamp` defaults to UTC publication time; the **normalized event is what REST publishes** on ZeroMQ.
+- For REST ingress, `id` defaults to a new UUID, `source` defaults to `opal-bus-rest`, and `timestamp` defaults to UTC publication time; the **normalized event is what REST publishes** on ZeroMQ.
 - Direct ZeroMQ producers may omit optional metadata. The transparent proxy forwards them unchanged. An internal observer assigns defaults to its **own stored/processed copy** (`source=unknown` when absent), not to forwarded frames. Two different observers may therefore assign different generated IDs for the same minimally framed message. For event correlation between services, producers SHOULD supply a stable UUID and timestamp.
 - With an ID absent, deduplication is not reliable. There is **no deduplication guarantee** in v1. If the producer chooses an ID, it must use it consistently across retries. Events that fail validation are ignored by rules and excluded from event history; the proxy can still forward their original frames.
 - REST responds `202 Accepted` on successful handoff to the local publishing mechanism, **not** on subscriber acknowledgement, persistence, rule matching, or action completion.

@@ -1,11 +1,11 @@
-![OPAL Event — event bus, rules, and actions](opal-event.png)
+![OPAL Bus — event bus, rules, and actions](opal-bus.png)
 
-# OPAL Event
+# OPAL Bus
 ### When something happens, make something useful happen.
 
 A camera spots a person. A microphone hears an intent. A sensor crosses a threshold. Something in your software says, **"Hey, this just happened."**
 
-**OPAL Event** takes it from there: it moves events between services, checks simple rules, and kicks off useful actions. Think of it as the nervous system of [OPAL](https://github.com/PatMartin/opal)—a project building computing and intelligence that can perceive, respond, and help through natural interaction. Event is a small, fast, understandable bridge between **noticing** and **doing**: valuable on its own for any event-driven automation, and the piece that lets the other OPAL modules react to each other.
+**OPAL Bus** takes it from there: it moves events between services, checks simple rules, and kicks off useful actions. Think of it as the nervous system of [OPAL](https://github.com/PatMartin/opal)—a project building computing and intelligence that can perceive, respond, and help through natural interaction. Event is a small, fast, understandable bridge between **noticing** and **doing**: valuable on its own for any event-driven automation, and the piece that lets the other OPAL modules react to each other.
 
 ~~~text
 opal-look notices a person ───┐
@@ -16,7 +16,7 @@ a sensor reports a reading ──┘         │                          │
                                        └── SQLite history         └── Python function
 ~~~
 
-OPAL Event is deliberately practical:
+OPAL Bus is deliberately practical:
 
 - **Publish once, let interested services listen.** ZeroMQ XSUB/XPUB provides a lightweight topic-based bus.
 - **Express behavior as data.** Match an exact topic or a `prefix.*` pattern, optionally with conditions on JSON fields.
@@ -50,8 +50,8 @@ Requires **Python 3.11+**. The optional web UI also needs **Node.js and npm**. E
 ### 1. Get the code and install the CLI + service
 
 ~~~bash
-git clone https://github.com/PatMartin/opal-event.git
-cd opal-event
+git clone https://github.com/PatMartin/opal-bus.git
+cd opal-bus
 
 python3 -m venv .venv
 source .venv/bin/activate
@@ -63,8 +63,8 @@ mkdir -p config var
 For Windows PowerShell, substitute:
 
 ~~~powershell
-git clone https://github.com/PatMartin/opal-event.git
-cd opal-event
+git clone https://github.com/PatMartin/opal-bus.git
+cd opal-bus
 
 py -3 -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -77,13 +77,13 @@ The install gives you **three commands**:
 
 | Command | What it does |
 | --- | --- |
-| `opal-event-svc` | Runs the FastAPI + ZeroMQ service |
-| `opal event ...` | Unified OPAL Typer command group |
-| `opal-event ...` | Shorter alias for the same Event CLI |
+| `opal-bus-svc` | Runs the FastAPI + ZeroMQ service |
+| `opal bus ...` | Unified OPAL Typer command group |
+| `opal-bus ...` | Shorter alias for the same Bus CLI |
 
-The Python package and the OpenAPI contract are both at **0.1.0** (`pyproject.toml` for the distribution, `openapi/opal_event_v0.1.0.yaml` for the REST contract).
+The Python package and the OpenAPI contract are both at **0.5.0** (`pyproject.toml` for the distribution, `openapi/opal_bus_v0.5.0.yaml` for the REST contract).
 
-`openapi/opal_event_v0.1.0.yaml` is the authoritative contract, with `openapi/shared/opal_kernel.yaml` as the shared OPAL suite kernel. v1.7.1 adds kernel-mounted `/api/v1/profile/` (named presets of portable settings; activation applies a profile to live config atomically, one active at a time), managed backup archives (`/api/v1/backup/list|create|download|restore|delete` as `.tar.gz` bundles), and service process lifecycle (`/api/v1/service/start|stop|log`, pidfile-tracked with start-as-restart). `POST /api/v1/backup/import` now takes the bare config bundle with mandatory `If-Match` (428/412), and personas read back an `origin` field (`local`|`owner`).
+`openapi/opal_bus_v0.5.0.yaml` is the authoritative contract, with `openapi/shared/opal_kernel.yaml` as the shared OPAL suite kernel. It exposes `/api/v1/profile/` (named presets of portable settings; activation applies a profile to live config atomically, one active at a time), `/api/v1/config/save|load|validate` (portable configuration snapshots), and service process lifecycle (`/api/v1/service/start|stop|log`, pidfile-tracked with start-as-restart). Personas read back an `origin` field (`local`|`owner`).
 
 ### 2. Create your configuration file
 
@@ -175,16 +175,16 @@ Only `persistence.database` is strictly required—everything else falls back to
 ### 3. Start the service
 
 ~~~bash
-opal-event-svc --config config/opal_event.yaml --log-level info
+opal-bus-svc --config config/opal_event.yaml --log-level info
 ~~~
 
 Keep that terminal open. In a **second terminal**, activate the virtual environment from the repository directory and check readiness (ready means the broker *and* database are up):
 
 ~~~bash
 source .venv/bin/activate
-opal event info health
-opal event info health --ready
-opal event rules list
+opal bus service health
+opal bus service health --ready
+opal bus rules list
 ~~~
 
 Default local endpoints:
@@ -198,22 +198,22 @@ Default local endpoints:
 
 Those ZeroMQ addresses are **not HTTP URLs**. You can change them in your [configuration](#2-create-your-configuration-file).
 
-You can manage the service from the CLI: `opal event service start` (works cold or as a restart), `opal event service stop`, `opal event service log`, and `opal event log --follow`. It tracks the process via `logs/opal_event.pid` and writes `logs/opal_event.log`.
+You can manage the service from the CLI: `opal bus service start` (works cold or as a restart), `opal bus service stop`, `opal bus service log`, and `opal bus log --follow`. It tracks the process via `logs/opal_event.pid` and writes `logs/opal_event.log`.
 
 ### 4. Publish your first event
 
 ~~~bash
-opal event publish workshop.hello \
+opal bus event publish workshop.hello \
   --data-json '{"message":"The nervous system is awake!"}' \
   --source quickstart
 
-opal event list --topic workshop.hello
-opal event info stats
+opal bus event list --topic workshop.hello
+opal bus service health
 ~~~
 
 The starter configuration stores observed events (`persistence.event_mode: all`). Event delivery and observation are asynchronous, so history may not appear instantly.
 
-> **Heads-up:** The starter YAML already registers a `front_door_alert` rule and three example actions. Explore them with `opal event rules list` and `opal event actions list`; do not recreate those IDs unless you first remove the existing definitions.
+> **Heads-up:** The starter YAML already registers a `front_door_alert` rule and three example actions. Explore them with `opal bus rules list` and `opal bus actions list`; do not recreate those IDs unless you first remove the existing definitions.
 
 ### 5. Optional: run the web console
 
@@ -227,13 +227,13 @@ Open `http://127.0.0.1:5173`. The Vite dev server proxies API requests to the lo
 
 ## The complete Typer command tree
 
-Everything under `opal event` is also available under **`opal-event`**. This tree reflects [the actual Typer implementation](src/opal_event/cli/main.py), not a proposed future interface.
+Everything under `opal bus` is also available under **`opal-bus`**. This tree reflects [the actual Typer implementation](src/opal_event/cli/main.py), not a proposed future interface.
 
 ~~~text
 opal
-└── event                                      (alias: opal-event)
+└── bus                                       (alias: opal-bus)
     │
-    │  GLOBAL OPTIONS (place after "event", before the subcommand)
+    │  GLOBAL OPTIONS (place after "bus", before the subcommand)
     ├── --api-url URL                           default: http://127.0.0.1:8080
     ├── --token TOKEN                           bearer auth, when enabled
     ├── --json                                  raw JSON output
@@ -244,37 +244,23 @@ opal
     ├── --env-file PATH                         load this dotenv file instead of ./.env
     ├── --no-env-file                           disable dotenv loading
     │
-    ├── publish TOPIC --data-json JSON          [--id UUID] [--source TEXT]
-    │                                          [--timestamp RFC3339]
-    ├── list                                    [--limit 50] [--topic TOPIC]
-    │                                          [--source TEXT] [--from RFC3339]
-    │                                          [--to RFC3339]
-    ├── get EVENT_ID
-    ├── delete EVENT_ID
-    ├── clear                                   delete ALL stored events
-    ├── topics
-    ├── log                                     [--lines 20] [--follow]
-    ├── tree                                    [--ascii]  print this tree, live
-    │
-    ├── history                                 stored-event history
-    │   ├── list                                (same options as `list`)
-    │   ├── show EVENT_ID
+    ├── event                                   stored events & topics
+    │   ├── publish TOPIC --data-json JSON      [--id UUID] [--source TEXT]
+    │   │                                       [--timestamp RFC3339]
+    │   ├── list                                [--limit 50] [--topic TOPIC]
+    │   │                                       [--source TEXT] [--from RFC3339]
+    │   │                                       [--to RFC3339]
+    │   ├── get EVENT_ID
     │   ├── remove EVENT_ID
-    │   ├── clear
+    │   ├── clear                               delete ALL stored events
     │   └── topics
-    │
-    ├── info                                    service identity and health
-    │   ├── get
-    │   ├── ping
-    │   ├── health                              [--live | --ready]
-    │   └── stats
     │
     ├── rules
     │   ├── list
     │   ├── get RULE_ID
     │   ├── create                              [--json JSON | --file PATH | stdin]
     │   ├── update RULE_ID                      [--json JSON | --file PATH | stdin]
-    │   │                                      [--if-match ETAG]
+    │   │                                       [--if-match ETAG]
     │   ├── delete RULE_ID                      [--if-match ETAG]
     │   └── test RULE_ID --event-json JSON
     │
@@ -283,70 +269,67 @@ opal
     │   ├── get ACTION_ID
     │   ├── create                              [--json JSON | --file PATH | stdin]
     │   ├── update ACTION_ID                    [--json JSON | --file PATH | stdin]
-    │   │                                      [--if-match ETAG]
+    │   │                                       [--if-match ETAG]
     │   ├── delete ACTION_ID                    [--if-match ETAG]
     │   └── execute ACTION_ID --event-json JSON
+    │                                           [--idempotency-key KEY]
     │
     ├── executions
     │   ├── list                                [--limit 100] [--status STATUS]
-    │   │                                      [--rule-id ID] [--action-id ID]
-    │   │                                      [--event-id ID]
+    │   │                                       [--rule-id ID] [--action-id ID]
+    │   │                                       [--event-id ID]
     │   └── get EXECUTION_ID
     │
-    ├── settings                                portable, live-adjustable settings
-    │   ├── get
-    │   ├── update                              [--json JSON | --file PATH | stdin]
-    │   │                                      [--if-match ETAG]
-    │   ├── get-key KEY
-    │   ├── set-key KEY --value VALUE           [--if-match ETAG]
-    │   └── reset-key KEY                       [--if-match ETAG]
+    ├── config
+    │   ├── save                                [--out PATH]
+    │   ├── load                                [--in PATH] [--if-match ETAG]
+    │   ├── validate                            [--in PATH]
+    │   └── setting                             portable, live-adjustable settings
+    │       ├── list
+    │       ├── show --name KEY
+    │       ├── set --name KEY --value VALUE    [--if-match ETAG]
+    │       └── remove --name KEY               [--if-match ETAG]
     │
-    ├── profiles                                named presets of portable settings
-    │   ├── list · get PROFILE_ID · delete PROFILE_ID
-    │   ├── create NAME                         [--description TEXT] [--active]
-    │   ├── update PROFILE_ID                   [--json JSON | --file PATH | stdin]
+    ├── profile                                 named setting profiles
+    │   ├── list
+    │   ├── add                                 [--in PATH] [--name TEXT]
+    │   │                                       [--description TEXT] [--is-active]
+    │   │                                       [--shared] [--module PATH]
+    │   ├── show PROFILE_ID
+    │   ├── update PROFILE_ID                   [--in PATH] ... [--if-match ETAG]
+    │   ├── remove PROFILE_ID                   [--if-match ETAG]
     │   └── activate PROFILE_ID                 [--if-match ETAG]
     │
-    ├── backup                                  portable configuration snapshots
-    │   ├── export                              [--output PATH]
-    │   ├── validate                            [--json JSON | --file PATH | stdin]
-    │   └── import                              [--json JSON | --file PATH | stdin]
-    │                                          [--if-match ETAG]
-    │
     ├── personas                                named automation identities
-    │   ├── list                                [--enabled | --disabled]
+    │   ├── list                                [--enabled]
     │   ├── get PERSONA_ID · validate PERSONA_ID
     │   ├── create · update PERSONA_ID          [--json JSON | --file PATH | stdin]
     │   └── delete PERSONA_ID                   [--if-match ETAG]
     │
-    ├── service                                 manage the local opal-event-svc
+    ├── service                                 manage the local opal-bus-svc
+    │   ├── health                              [--live | --ready]
     │   ├── start                               restart/start the managed server
     │   │                                       [--config PATH] [--append]
     │   ├── stop
     │   ├── log                                 [--lines 10]
     │   └── view
     │
-    ├── config
-    │   └── setting                             list · show · set · remove · update
-    │
-    └── setting                                 aliases for `config setting`
-        ├── get · get-key KEY
-        ├── set-key KEY --value VALUE
-        └── reset-key KEY
+    ├── log                                     [--lines 20] [--follow]
+    └── tree                                    [--ascii]  print this tree, live
 ~~~
 
-`opal event tree` prints this same tree generated live from the installed Typer app—it is the definitive reference for your version.
+`opal bus tree` prints this same tree generated live from the installed Typer app—it is the definitive reference for your version.
 
 Every level supports `--help`:
 
 ~~~bash
-opal event --help
-opal event rules --help
-opal event actions execute --help
-opal-event --help
+opal bus --help
+opal bus rules --help
+opal bus actions execute --help
+opal-bus --help
 ~~~
 
-**Global option gotcha:** `opal event --json rules list` requests machine-readable output; `opal event rules create --json '{"id":...}'` sends a JSON *payload*. The same flag name serves two different purposes depending on its position.
+**Global option gotcha:** `opal bus --json rules list` requests machine-readable output; `opal bus rules create --json '{"id":...}'` sends a JSON *payload*. The same flag name serves two different purposes depending on its position.
 
 ## CLI guide: from first event to useful automations
 
@@ -370,13 +353,13 @@ export OPAL_EVENT_API_URL=http://127.0.0.1:8080
 # Only set a token if REST bearer authentication is enabled:
 # export OPAL_EVENT_API_TOKEN='your-token'
 
-opal event info health
+opal bus service health
 
 # Or override the endpoint for one call:
-opal event --api-url http://127.0.0.1:8080 --timeout 10 info stats
+opal bus --api-url http://127.0.0.1:8080 --timeout 10 service health
 
 # Use raw JSON output when scripting:
-opal event --json rules list
+opal bus --json rules list
 ~~~
 
 Supported variables: `OPAL_EVENT_API_URL`, `OPAL_EVENT_API_TOKEN`, `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, and `OPAL_CAUSATION_ID`.
@@ -384,9 +367,9 @@ Supported variables: `OPAL_EVENT_API_URL`, `OPAL_EVENT_API_TOKEN`, `OPAL_SESSION
 For create/update/import requests, supply a JSON body three ways:
 
 ~~~bash
-opal event rules create --json '{"id":"example","enabled":false,"topic":"demo.test","conditions":[],"actions":[]}'
-opal event rules create --file my-rule.json
-cat my-rule.json | opal event rules create
+opal bus rules create --json '{"id":"example","enabled":false,"topic":"demo.test","conditions":[],"actions":[]}'
+opal bus rules create --file my-rule.json
+cat my-rule.json | opal bus rules create
 ~~~
 
 These are **alternative** ways to send a payload; don't run all three with the same rule ID.
@@ -397,7 +380,7 @@ Let's connect a real event to a real action. First register an action that runs 
 
 ~~~bash
 # Register an action. Shell mode "exec" uses an argv array, not a shell command string.
-opal event actions create --json '{
+opal bus actions create --json '{
   "id": "demo_greet",
   "type": "shell",
   "enabled": true,
@@ -409,7 +392,7 @@ opal event actions create --json '{
 }'
 
 # Connect that action to a topic with a simple condition.
-opal event rules create --json '{
+opal bus rules create --json '{
   "id": "demo_greeting_rule",
   "enabled": true,
   "topic": "demo.greeting",
@@ -420,22 +403,22 @@ opal event rules create --json '{
 }'
 
 # Dry-run the rule: check the match WITHOUT running the action.
-opal event rules test demo_greeting_rule \
+opal bus rules test demo_greeting_rule \
   --event-json '{"topic":"demo.greeting","data":{"name":"Ada"}}'
 
 # Now make it happen.
-opal event publish demo.greeting --data-json '{"name":"Ada"}' --source demo
+opal bus event publish demo.greeting --data-json '{"name":"Ada"}' --source demo
 
 # Observe the execution record (it may arrive shortly after publishing).
-opal event executions list --rule-id demo_greeting_rule
+opal bus executions list --rule-id demo_greeting_rule
 ~~~
 
-You should see a rule-test result with `"matched": true`, followed by an execution record. Use `opal event executions get EXECUTION_ID` to inspect the exact status, output, and any error.
+You should see a rule-test result with `"matched": true`, followed by an execution record. Use `opal bus executions get EXECUTION_ID` to inspect the exact status, output, and any error.
 
 Or invoke the action directly—no matching rule needed:
 
 ~~~bash
-opal event actions execute demo_greet \
+opal bus actions execute demo_greet \
   --event-json '{"topic":"demo.manual","data":{"name":"Grace"}}'
 ~~~
 
@@ -444,37 +427,37 @@ An execute request **schedules** work; the returned execution record and its lat
 When you're finished:
 
 ~~~bash
-opal event rules delete demo_greeting_rule
-opal event actions delete demo_greet
+opal bus rules delete demo_greeting_rule
+opal bus actions delete demo_greet
 ~~~
 
 Delete the rule first because it references the action. These cleanup commands leave unrelated events intact.
 
 ### Use case 2: Your camera sees someone at the front door
 
-The starter configuration comes with an illustrative OPAL Look → OPAL Event path: `front_door_alert` matches `vision.*` events when `data.object` is `person`.
+The starter configuration comes with an illustrative OPAL Look → OPAL Bus path: `front_door_alert` matches `vision.*` events when `data.object` is `person`.
 
 ~~~bash
 # Inspect the preconfigured pieces.
-opal event rules get front_door_alert
-opal event actions get announce_person
-opal event actions get send_notification
+opal bus rules get front_door_alert
+opal bus actions get announce_person
+opal bus actions get send_notification
 
 # Test the rule safely.
-opal event rules test front_door_alert --event-json '{
+opal bus rules test front_door_alert --event-json '{
   "topic": "vision.object.detected",
   "source": "opal-look",
   "data": {"object":"person","camera":"front_door","confidence":0.94}
 }'
 
 # Publish a simulated detection.
-opal event publish vision.object.detected \
+opal bus event publish vision.object.detected \
   --source opal-look \
   --data-json '{"object":"person","camera":"front_door","confidence":0.94}'
 
 # Inspect activity and failures, if any.
-opal event executions list --rule-id front_door_alert
-opal event executions list --status failed
+opal bus executions list --rule-id front_door_alert
+opal bus executions list --status failed
 ~~~
 
 The sample `announce_person` action writes a message with `/bin/echo`; the sample `send_notification` action POSTs to `http://127.0.0.1:9000/notify`. **That receiver isn't included or started by this project.** The HTTP execution may fail until you run a receiver there. A successful rule match does not guarantee successful actions.
@@ -486,7 +469,7 @@ This is the same flow you can use with a genuine OPAL Look producer—just send 
 Make an independent rule that reacts only to a sufficiently hot garage. This shows **numeric comparisons**, **multiple conditions**, and **topic specificity**.
 
 ~~~bash
-opal event actions create --json '{
+opal bus actions create --json '{
   "id":"demo_heat_log",
   "type":"shell",
   "enabled":true,
@@ -496,7 +479,7 @@ opal event actions create --json '{
   "stdin":"none"
 }'
 
-opal event rules create --json '{
+opal bus rules create --json '{
   "id":"demo_garage_hot",
   "enabled":true,
   "topic":"sensor.temperature.reading",
@@ -508,15 +491,15 @@ opal event rules create --json '{
 }'
 
 # This should NOT match.
-opal event rules test demo_garage_hot \
+opal bus rules test demo_garage_hot \
   --event-json '{"topic":"sensor.temperature.reading","data":{"zone":"garage","celsius":24}}'
 
 # This should match, still without executing anything.
-opal event rules test demo_garage_hot \
+opal bus rules test demo_garage_hot \
   --event-json '{"topic":"sensor.temperature.reading","data":{"zone":"garage","celsius":38.5}}'
 
 # Live event: now the action can run.
-opal event publish sensor.temperature.reading \
+opal bus event publish sensor.temperature.reading \
   --source garage-sensor \
   --data-json '{"zone":"garage","celsius":38.5}'
 ~~~
@@ -524,9 +507,9 @@ opal event publish sensor.temperature.reading \
 Need to quiet it temporarily? Disable the rule without deleting it:
 
 ~~~bash
-opal event rules update demo_garage_hot --json '{"enabled":false}'
-opal event rules get demo_garage_hot
-# When ready: opal event rules update demo_garage_hot --json '{"enabled":true}'
+opal bus rules update demo_garage_hot --json '{"enabled":false}'
+opal bus rules get demo_garage_hot
+# When ready: opal bus rules update demo_garage_hot --json '{"enabled":true}'
 ~~~
 
 Clean up by deleting `demo_garage_hot` and then `demo_heat_log`.
@@ -536,7 +519,7 @@ Clean up by deleting `demo_garage_hot` and then `demo_heat_log`.
 Voice is more useful when a recognized phrase can *cause* something. Suppose OPAL Listen emits `intent.recognized` with the structured intent `lights.turn_on`.
 
 ~~~bash
-opal event actions create --json '{
+opal bus actions create --json '{
   "id":"demo_voice_ack",
   "type":"shell",
   "enabled":true,
@@ -546,7 +529,7 @@ opal event actions create --json '{
   "stdin":"none"
 }'
 
-opal event rules create --json '{
+opal bus rules create --json '{
   "id":"demo_lights_intent",
   "enabled":true,
   "topic":"intent.recognized",
@@ -556,10 +539,10 @@ opal event rules create --json '{
   "actions":["demo_voice_ack"]
 }'
 
-opal event publish intent.recognized --source opal-listen \
+opal bus event publish intent.recognized --source opal-listen \
   --data-json '{"intent":"lights.turn_on","room":"office"}'
 
-opal event executions list --rule-id demo_lights_intent
+opal bus executions list --rule-id demo_lights_intent
 ~~~
 
 The example *acknowledges* the intent with an echo. It does **not** actually switch on a light. To do that, replace the action with a trusted local script, an HTTP action targeting your own approved home-automation endpoint, or a Python plugin. This separation is intentional: **recognition, decision, execution** stay independently testable.
@@ -569,7 +552,7 @@ The example *acknowledges* the intent with an echo. It does **not** actually swi
 HTTP actions are great for a home-automation service, dashboard, notification gateway, or another OPAL component.
 
 ~~~bash
-opal event actions create --json '{
+opal bus actions create --json '{
   "id":"demo_notify_webhook",
   "type":"http",
   "enabled":true,
@@ -585,7 +568,7 @@ opal event actions create --json '{
 }'
 
 # Try it manually with sample event data.
-opal event actions execute demo_notify_webhook --event-json '{
+opal bus actions execute demo_notify_webhook --event-json '{
   "topic":"sensor.temperature.reading",
   "data":{"zone":"garage","celsius":38.5}
 }'
@@ -600,9 +583,9 @@ The starter configuration **allows HTTP actions only to** `http://127.0.0.1:9000
 The repository includes a small runnable example module:
 
 ~~~bash
-opal event actions get process_detection
+opal bus actions get process_detection
 
-opal event actions execute process_detection --event-json '{
+opal bus actions execute process_detection --event-json '{
   "topic":"vision.object.detected",
   "data":{"object":"person","camera":"driveway"}
 }'
@@ -616,22 +599,21 @@ The CLI is also a compact troubleshooting console.
 
 ~~~bash
 # Recent observed events
-opal event list --limit 20
-opal event list --topic vision.object.detected --source opal-look
-opal event topics
+opal bus event list --limit 20
+opal bus event list --topic vision.object.detected --source opal-look
+opal bus event topics
 
 # Recent action runs
-opal event executions list --limit 20
-opal event executions list --status failed
-opal event executions list --action-id announce_person
-opal event executions get EXECUTION_ID
+opal bus executions list --limit 20
+opal bus executions list --status failed
+opal bus executions list --action-id announce_person
+opal bus executions get EXECUTION_ID
 
 # Operational view
-opal event info health
-opal event info health --live
-opal event info health --ready
-opal event info stats
-opal event settings get
+opal bus service health
+opal bus service health --live
+opal bus service health --ready
+opal bus config setting list
 ~~~
 
 Useful details:
@@ -639,14 +621,14 @@ Useful details:
 - Event history supports `--limit` (1–200, default 50), `--topic`, `--source`, `--from`, and `--to`. Timestamps use RFC3339.
 - Execution history supports `--limit` (1–500, default 100), `--status`, `--rule-id`, `--action-id`, and `--event-id`.
 - Rules and actions are **bounded catalogs**, not cursor-paginated lists.
-- `opal event --json executions list` and the other formatted collection commands print JSON arrays, making them convenient for `jq` pipelines.
-- `opal event clear` deletes **all stored event history**. It does not disable rules; use it cautiously.
+- `opal bus --json executions list` and the other formatted collection commands print JSON arrays, making them convenient for `jq` pipelines.
+- `opal bus event clear` deletes **all stored event history**. It does not disable rules; use it cautiously.
 
 With `jq` installed:
 
 ~~~bash
-opal event --json executions list | jq '.[] | {id, action_id, status}'
-opal event --json rules list | jq '.[] | select(.enabled) | .id'
+opal bus --json executions list | jq '.[] | {id, action_id, status}'
+opal bus --json rules list | jq '.[] | select(.enabled) | .id'
 ~~~
 
 If the rule never matches, start with `rules test`. If it matches but nothing runs, inspect whether its actions are enabled and whether executions were dropped. If an action runs but fails, inspect its execution record and the server logs.
@@ -656,43 +638,40 @@ If the rule never matches, start with `rules test`. If it matches but nothing ru
 Portable settings can be updated through the REST API without editing YAML by hand.
 
 ~~~bash
-opal event settings get
+opal bus config setting list
 
 # Increase the number of execution workers and change timeout.
-opal event settings update --json '{
-  "execution":{"max_workers":6,"default_timeout_seconds":20}
-}'
+opal bus config setting set --name execution.max_workers --value 6
+opal bus config setting set --name execution.default_timeout_seconds --value 20
 
 # Record only events that matched rules.
-opal event settings update --json '{
-  "persistence":{"event_mode":"matched","retention_days":7}
-}'
+opal bus config setting set --name persistence.event_mode --value '"matched"'
 ~~~
 
 `event_mode` supports `all`, `matched`, or `none`. Execution history is a separate setting. Updates to workers, queues, rules, actions, and other portable settings are applied live; changes to network bindings, REST authorization, CURVE credentials, or the SQLite path need a restart.
 
-**Concurrency protection:** `rules update/delete`, `actions update/delete`, `settings update`, and `backup import` use strong ETags. The CLI normally fetches the current ETag for you. Use `--if-match ETAG` when you specifically need to reject a change if someone else edited the resource.
+**Concurrency protection:** `rules update/delete`, `actions update/delete`, `config setting set/remove`, and `config load` use strong ETags. The CLI normally fetches the current ETag for you. Use `--if-match ETAG` when you specifically need to reject a change if someone else edited the resource.
 
 ### Use case 9: Take a configuration snapshot before experimenting
 
 ~~~bash
 # Save a portable snapshot (rules, actions, portable settings).
-opal event backup export --output opal-event-backup.json
+opal bus config save --out opal-bus-snapshot.json
 
 # Check that the snapshot is structurally valid; makes no changes.
-opal event backup validate --file opal-event-backup.json
+opal bus config validate --in opal-bus-snapshot.json
 ~~~
 
-To **import**, the API expects a wrapper shaped `{"backup": <exported-config>}`, not the raw export. For example, with `jq`:
+To **load**, the API expects a wrapper shaped `{"snapshot": <saved-config>}`, not the raw snapshot. For example, with `jq`:
 
 ~~~bash
-jq -n --slurpfile b opal-event-backup.json '{backup:$b[0]}' \
-  > opal-event-import.json
+jq -n --slurpfile s opal-bus-snapshot.json '{snapshot:$s[0]}' \
+  > opal-bus-load.json
 
-opal event backup import --file opal-event-import.json
+opal bus config load --in opal-bus-load.json
 ~~~
 
-**Important:** Import replaces the portable settings/rules/actions catalog atomically. The backup **does not** include database history, bearer tokens, CURVE secrets, network bindings, or the database path. Treat it as a *configuration* snapshot, not a full disaster-recovery backup.
+**Important:** Load replaces the portable settings/rules/actions catalog atomically. The snapshot **does not** include database history, bearer tokens, CURVE secrets, network bindings, or the database path. Treat it as a *configuration* snapshot, not a full disaster-recovery backup.
 
 ### A quick rule-writing cheat sheet
 
@@ -735,7 +714,7 @@ The ZeroMQ proxy forwards messages as a best-effort transport. The internal obse
 
 ### REST-first by design
 
-The [OpenAPI contract](openapi/opal_event_v0.1.0.yaml) describes the interface. The CLI and SPA are API clients—not independent implementations of business logic. You can use Swagger UI at `/docs`, or build another client against the same API.
+The [OpenAPI contract](openapi/opal_bus_v0.5.0.yaml) describes the interface. The CLI and SPA are API clients—not independent implementations of business logic. You can use Swagger UI at `/docs`, or build another client against the same API.
 
 | Interface | Role |
 | --- | --- |
@@ -745,8 +724,10 @@ The [OpenAPI contract](openapi/opal_event_v0.1.0.yaml) describes the interface. 
 | `/api/v1/action/` | Manage and manually execute actions |
 | `/api/v1/execution/` | Inspect execution history |
 | `/api/v1/setting/` | Read/update portable settings |
-| `/api/v1/backup/*` | Export/validate/import portable configuration |
-| `/api/v1/health/`, `/api/v1/stats/` | Operational health and counters |
+| `/api/v1/config/save`, `load`, `validate` | Portable configuration snapshots |
+| `/api/v1/profile/` | Named setting profiles |
+| `/api/v1/service/*` | Managed service lifecycle and logs |
+| `/api/v1/health/` | Operational health, readiness, and counters |
 
 ### If you publish or subscribe over raw ZeroMQ
 
@@ -784,7 +765,7 @@ persistence:
 
 ### Environment and `.env` overrides
 
-Both `opal-event-svc` and `opal event` load `./.env` at startup (override with `--env-file PATH`, opt out with `--no-env-file`). If `./.env` doesn't exist, startup creates one pre-filled with a snapshot of the effective settings. Real environment variables always win over `.env` values—including empty strings. See [.env.example](.env.example) for the annotated template.
+Both `opal-bus-svc` and `opal bus` load `./.env` at startup (override with `--env-file PATH`, opt out with `--no-env-file`). If `./.env` doesn't exist, startup creates one pre-filled with a snapshot of the effective settings. Real environment variables always win over `.env` values—including empty strings. See [.env.example](.env.example) for the annotated template.
 
 | Variable | What it controls |
 | --- | --- |
@@ -796,7 +777,7 @@ Both `opal-event-svc` and `opal event` load `./.env` at startup (override with `
 | `OPAL_EVENT_API_URL` | CLI's REST base URL (default `http://127.0.0.1:8080`) |
 | `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, `OPAL_CAUSATION_ID` | CLI correlation headers |
 
-**Precedence:** CLI flag → real environment variable → `.env` file → YAML config → built-in defaults. The `OPAL_EVENT_*` overrides apply only to the restart-owned fields above; portable settings change via YAML hot-reload or `opal event settings update`.
+**Precedence:** CLI flag → real environment variable → `.env` file → YAML config → built-in defaults. The `OPAL_EVENT_*` overrides apply only to the restart-owned fields above; portable settings change via YAML hot-reload or `opal bus config setting set`.
 
 - **Keep external access deliberate.** Default bindings are loopback-only. Exposing the service beyond localhost requires REST bearer authentication; secure external ZeroMQ access with CURVE and trusted client keys.
 - **Shell actions use argv, not an interpolated shell command.** The `exec` mode uses a registered executable; interpreter modes use a registered script path. Event text must not become executable code.
@@ -812,11 +793,11 @@ For deployments and troubleshooting, see [the full user guide](docs/USER_GUIDE.m
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `Error: cannot reach Opal Event API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal event service start` (or `opal-event-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_EVENT_API_URL`. |
+| `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_EVENT_API_URL`. |
 | `ConfigError: configuration file not found` | `config/opal_event.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_EVENT_CONFIG`. |
-| Published event never appears in `opal event list` | `persistence.event_mode` isn't `all`, or the write just hasn't landed yet | Check `opal event settings get`; set `event_mode` to `all`. `202 Accepted` means handed to the bus—not stored or delivered. |
-| Rule matches in `rules test` but nothing runs | Referenced action is disabled/missing, or the bounded queue dropped it | `opal event executions list --status dropped` and `--status failed`; verify the action is enabled. |
-| HTTP action fails immediately | Destination isn't in `security.http_action_allowlist` | Add the host/port/scheme to the allowlist in your YAML; inspect the exact error with `opal event executions get EXECUTION_ID`. |
+| Published event never appears in `opal bus event list` | `persistence.event_mode` isn't `all`, or the write just hasn't landed yet | Check `opal bus config setting list`; set `event_mode` to `all`. `202 Accepted` means handed to the bus—not stored or delivered. |
+| Rule matches in `rules test` but nothing runs | Referenced action is disabled/missing, or the bounded queue dropped it | `opal bus executions list --status dropped` and `--status failed`; verify the action is enabled. |
+| HTTP action fails immediately | Destination isn't in `security.http_action_allowlist` | Add the host/port/scheme to the allowlist in your YAML; inspect the exact error with `opal bus executions get EXECUTION_ID`. |
 | `HTTP 401` on every call | `security.rest_auth.enabled: true` and no token sent | Export `OPAL_EVENT_API_TOKEN` or pass `--token`. |
 
 Deeper diagnostics live in the [user guide](docs/USER_GUIDE.md) and [CLI reference](docs/CLI.md#16-troubleshooting).
@@ -852,12 +833,12 @@ The test suite has unit, integration, contract, security, and end-to-end coverag
 ## Project map
 
 ~~~text
-opal-event/
-├── opal-event.png                 project artwork
+opal-bus/
+├── opal-bus.png                 project artwork
 ├── README.md                      this guide
 ├── LICENSE                        Apache-2.0
 ├── pyproject.toml                 package + CLI entry points
-├── openapi/opal_event_v0.1.0.yaml  OpenAPI contract (+ shared/opal_kernel.yaml)
+├── openapi/opal_bus_v0.5.0.yaml  OpenAPI contract (+ shared/opal_kernel.yaml)
 ├── .env.example                   annotated dotenv template
 ├── config/opal_event.yaml         your config (gitignored—see installation step 2)
 ├── examples/                      sample JSON payloads
@@ -883,18 +864,18 @@ opal-event/
 - [CLI reference](docs/CLI.md)—every command, option, and payload in detail
 - [Cookbook](docs/COOKBOOK.md)—standalone one-liners plus OPAL suite integration recipes
 - [User guide](docs/USER_GUIDE.md)—deployment, security, REST usage, and operations
-- [OpenAPI contract](openapi/opal_event_v0.1.0.yaml)—the authoritative REST interface (shared kernel: `openapi/shared/opal_kernel.yaml`)
+- [OpenAPI contract](openapi/opal_bus_v0.5.0.yaml)—the authoritative REST interface (shared kernel: `openapi/shared/opal_kernel.yaml`)
 - [ZeroMQ wire protocol](specs/zeromq_protocol.md)—framing, delivery semantics, raw PUB/SUB examples
 - [Interactive API docs](http://127.0.0.1:8080/docs)—Swagger UI, while the service is running
 
 ## Contributing and license
 
-Issues and pull requests are welcome on [GitHub](https://github.com/PatMartin/opal-event). Before submitting, run `pytest` and `ruff check src tests` (see [Develop, test, and measure](#develop-test-and-measure)).
+Issues and pull requests are welcome on [GitHub](https://github.com/PatMartin/opal-bus). Before submitting, run `pytest` and `ruff check src tests` (see [Develop, test, and measure](#develop-test-and-measure)).
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
 
 ---
 
-**OPAL Event doesn't need to be the smartest service in the room.** It just needs to reliably connect the services that notice things with the ones that can do something useful about them—while making every rule, action, and failure easy to understand.
+**OPAL Bus doesn't need to be the smartest service in the room.** It just needs to reliably connect the services that notice things with the ones that can do something useful about them—while making every rule, action, and failure easy to understand.
 
 **Explore the rest of OPAL:** [OPAL](https://github.com/PatMartin/opal) · [OPAL Look](https://github.com/PatMartin/opal-look) · [OPAL Listen](https://github.com/PatMartin/opal-listen) · [OPAL Talk](https://github.com/PatMartin/opal-talk) · [OPAL Think](https://github.com/PatMartin/opal-think)

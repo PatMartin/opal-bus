@@ -49,7 +49,7 @@ class TestProfileCrud:
 
     def test_shared_and_own_compartment_are_closed(self, app_client, etag):
         assert _create(app_client, {"name": "p", "shared": {"x": 1}}, etag).status_code == 422
-        assert _create(app_client, {"name": "p", "modules": {"opal-event": {"x": 1}}}, etag).status_code == 422
+        assert _create(app_client, {"name": "p", "modules": {"opal-bus": {"x": 1}}}, etag).status_code == 422
         # foreign compartments are accepted and preserved verbatim
         resp = _create(app_client, {"name": "p", "modules": {"opal-say": {"speed": 1.1}}}, etag)
         assert resp.status_code == 201 and resp.json()["modules"]["opal-say"] == {"speed": 1.1}
@@ -86,12 +86,26 @@ class TestProfilePatchCompartments:
         # stored foreign contents are untouched
         assert app_client.get("/api/v1/profile/1").json()["modules"]["opal-say"] == {"speed": 1.1, "voice_id": "v"}
 
+    def test_legacy_opal_event_compartment_is_foreign(self, app_client, etag):
+        """v0.1.0-era profiles carrying ``modules.opal-event`` keep it verbatim as an
+        unrecognized namespace; patching it is a foreign-compartment edit (422)."""
+        resp = _create(app_client, {"name": "p", "modules": {"opal-event": {"x": 1}}}, etag)
+        assert resp.status_code == 201 and resp.json()["modules"]["opal-event"] == {"x": 1}
+        etag = app_client.get("/api/v1/profile/1").headers["etag"]
+        assert (
+            app_client.patch(
+                "/api/v1/profile/1", json={"modules": {"opal-event": {"x": 2}}}, headers={"If-Match": etag}
+            ).status_code
+            == 422
+        )
+        assert app_client.get("/api/v1/profile/1").json()["modules"]["opal-event"] == {"x": 1}
+
     def test_own_compartment_patch_accepted(self, app_client, etag):
         assert _create(app_client, {"name": "p", "modules": {"opal-say": {"speed": 1.1}}}, etag).status_code == 201
         etag = app_client.get("/api/v1/profile/1").headers["etag"]
-        # the opal-event compartment is a closed empty schema: an empty patch merges to
+        # the opal-bus compartment is a closed empty schema: an empty patch merges to
         # no change, foreign compartments are preserved
-        resp = app_client.patch("/api/v1/profile/1", json={"modules": {"opal-event": {}}}, headers={"If-Match": etag})
+        resp = app_client.patch("/api/v1/profile/1", json={"modules": {"opal-bus": {}}}, headers={"If-Match": etag})
         assert resp.status_code == 200
         assert resp.json()["modules"]["opal-say"] == {"speed": 1.1}
 
@@ -108,7 +122,7 @@ class TestProfileActivation:
         assert resp.status_code == 200 and resp.json()["is_active"] is True
         profiles = app_client.get("/api/v1/profile/").json()
         assert [p["is_active"] for p in profiles] == [True, False]
-        # v3: the opal-event compartment is empty; activation applies no live settings
+        # v3: the opal-bus compartment is empty; activation applies no live settings
         assert app_client.get("/api/v1/setting/").json() == settings_before
 
         etag = app_client.get("/api/v1/profile/").headers["etag"]

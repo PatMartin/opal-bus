@@ -1,69 +1,68 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# OPAL Event CLI Test Suite (scripts/test-events.sh)
+# OPAL Bus CLI Test Suite (scripts/test-events.sh)
 # ==============================================================================
 #
 # DESCRIPTION:
 #   Comprehensive automated integration and end-to-end regression test suite
-#   for the OPAL Event command-line interface (`opal-event`).
+#   for the OPAL Bus command-line interface (`opal-bus`).
 #
 # CLI INVOCATION PATTERN:
-#   opal-event <arguments>
+#   opal-bus <arguments>
 #
 # CAPABILITIES TESTED:
 #   1. CLI Discovery & Help Commands
-#      - opal-event --help
-#      - Subcommand help: rules, actions, executions, settings, backup
+#      - opal-bus --help
+#      - Subcommand help: event, rules, actions, executions, config
 #   2. Service Health, Readiness & Diagnostics
-#      - opal-event info health
-#      - opal-event info health --live (unauthenticated liveness probe)
-#      - opal-event info health --ready (unauthenticated readiness probe)
-#      - opal-event info get / info ping / info stats
-#      - opal-event tree --ascii
+#      - opal-bus service health
+#      - opal-bus service health --live (unauthenticated liveness probe)
+#      - opal-bus service health --ready (unauthenticated readiness probe)
+#      - opal-bus tree --ascii
 #   3. Portable Service Settings
-#      - opal-event settings get & opal-event --json settings get
-#      - opal-event settings update --json '<patch>'
+#      - opal-bus config setting list & opal-bus --json config setting list
+#      - opal-bus config setting set --name '<key>' --value '<value>'
+#      - opal-bus config setting show --name '<key>'
 #   4. Action Management Lifecycle
-#      - opal-event actions list
-#      - opal-event actions create --json '<action>'
-#      - opal-event actions create --file '<path>'
-#      - opal-event actions get <action_id>
-#      - opal-event actions execute <action_id> --event-json '<event>'
-#      - opal-event actions update <action_id> --json '<patch>'
-#      - opal-event actions delete <action_id>
+#      - opal-bus actions list
+#      - opal-bus actions create --json '<action>'
+#      - opal-bus actions create --file '<path>'
+#      - opal-bus actions get <action_id>
+#      - opal-bus actions execute <action_id> --event-json '<event>'
+#      - opal-bus actions update <action_id> --json '<patch>'
+#      - opal-bus actions delete <action_id>
 #   5. Rule Management Lifecycle
-#      - opal-event rules list
-#      - opal-event rules create --json '<rule>'
-#      - opal-event rules create --file '<path>'
-#      - opal-event rules get <rule_id>
-#      - opal-event rules test <rule_id> --event-json '<event>' (matching & non-matching)
-#      - opal-event rules update <rule_id> --json '<patch>'
-#      - opal-event rules delete <rule_id>
+#      - opal-bus rules list
+#      - opal-bus rules create --json '<rule>'
+#      - opal-bus rules create --file '<path>'
+#      - opal-bus rules get <rule_id>
+#      - opal-bus rules test <rule_id> --event-json '<event>' (matching & non-matching)
+#      - opal-bus rules update <rule_id> --json '<patch>'
+#      - opal-bus rules delete <rule_id>
 #   6. Precondition & Dependency Conflict Enforcement
-#      - opal-event actions delete <action_id> (fails with HTTP 409 when rule references action)
+#      - opal-bus actions delete <action_id> (fails with HTTP 409 when rule references action)
 #   7. Event Bus Publishing & Inspection
-#      - opal-event publish <topic> --data-json '<data>'
-#      - opal-event publish with custom --id, --source, and --timestamp
-#      - opal-event list
-#      - opal-event list with filters: --topic, --source, --limit
-#      - opal-event get <event_id>
-#      - opal-event topics
-#      - opal-event delete <event_id>
-#      - opal-event clear
+#      - opal-bus event publish <topic> --data-json '<data>'
+#      - opal-bus event publish with custom --id, --source, and --timestamp
+#      - opal-bus event list
+#      - opal-bus event list with filters: --topic, --source, --limit
+#      - opal-bus event get <event_id>
+#      - opal-bus event topics
+#      - opal-bus event remove <event_id>
+#      - opal-bus event clear
 #   8. Action Execution History
-#      - opal-event executions list
-#      - opal-event executions list with filters: --status, --action-id
-#      - opal-event executions get <execution_id>
-#   9. Configuration Backup Lifecycle
-#      - opal-event backup export & opal-event backup export --output '<file>'
-#      - opal-event backup validate --file '<file>'
-#      - opal-event backup validate --json '<valid-json>'
-#      - opal-event backup validate --json '<invalid-json>' (verifies exit code 1)
-#      - opal-event backup import --file '<file>'
+#      - opal-bus executions list
+#      - opal-bus executions list with filters: --status, --action-id
+#      - opal-bus executions get <execution_id>
+#   9. Configuration Snapshot Lifecycle
+#      - opal-bus config save --out '<file>'
+#      - opal-bus config validate --in '<file>'
+#      - opal-bus config validate --in '<invalid-file>' (verify '"valid": false')
+#      - opal-bus config load --in '<file>'
 #   10. Global Options & Correlation Context Headers
-#      - opal-event --json <command>
-#      - opal-event --timeout <seconds> <command>
-#      - opal-event --opal-session-id <id> --opal-transaction-id <id> --opal-causation-id <id> <command>
+#      - opal-bus --json <command>
+#      - opal-bus --timeout <seconds> <command>
+#      - opal-bus --opal-session-id <id> --opal-transaction-id <id> --opal-causation-id <id> <command>
 #   11. Error Handling & Exit Codes
 #      - HTTP 404 resource not found -> exit code 1
 #      - HTTP 422 payload validation error -> exit code 1
@@ -75,7 +74,7 @@
 #   ./scripts/test-events.sh
 #
 # PREREQUISITES:
-#   The Python virtual environment must contain `opal-event` and `opal-event-svc`.
+#   The Python virtual environment must contain `opal-bus` and `opal-bus-svc`.
 #   This script activates .venv if not already active. If no running server is
 #   detected, an isolated temporary test service instance is automatically
 #   started on ephemeral ports with a clean temporary SQLite database, and
@@ -99,7 +98,7 @@ case "${UNAME_S}" in
     *)                    IS_WINDOWS_BASH=0 ;;
 esac
 
-if [ -z "${VIRTUAL_ENV:-}" ] || ! command -v opal-event >/dev/null 2>&1; then
+if [ -z "${VIRTUAL_ENV:-}" ] || ! command -v opal-bus >/dev/null 2>&1; then
     if [ -f "${REPO_ROOT}/.venv/Scripts/activate" ]; then
         # Windows venv layout
         # shellcheck disable=SC1091
@@ -114,8 +113,8 @@ if [ -z "${VIRTUAL_ENV:-}" ] || ! command -v opal-event >/dev/null 2>&1; then
     fi
 fi
 
-if ! command -v opal-event >/dev/null 2>&1; then
-    echo "Error: 'opal-event' CLI executable not found in PATH after virtualenv activation." >&2
+if ! command -v opal-bus >/dev/null 2>&1; then
+    echo "Error: 'opal-bus' CLI executable not found in PATH after virtualenv activation." >&2
     exit 1
 fi
 
@@ -273,7 +272,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "=============================================================================="
-echo "OPAL Event CLI Test Suite"
+echo "OPAL Bus CLI Test Suite"
 echo "=============================================================================="
 
 # Generate an isolated YAML configuration bound to ephemeral localhost ports
@@ -354,12 +353,12 @@ echo "Starting isolated test service on port ${SERVER_PORT}..."
 # PORT/ZMQ_*/DATABASE would otherwise steal the service from the ephemeral ports).
 env -u OPAL_EVENT_CONFIG -u OPAL_EVENT_HOST -u OPAL_EVENT_PORT \
     -u OPAL_EVENT_ZMQ_PUBLISHERS -u OPAL_EVENT_ZMQ_SUBSCRIBERS -u OPAL_EVENT_DATABASE \
-    opal-event-svc --no-env-file --config "$(native_path "${TEST_TMPDIR}/config.yaml")" --log-level error &
+    opal-bus-svc --no-env-file --config "$(native_path "${TEST_TMPDIR}/config.yaml")" --log-level error &
 SERVER_PID=$!
 
 READY=0
 for _ in {1..40}; do
-    if opal-event info health --ready >/dev/null 2>&1; then
+    if opal-bus service health --ready >/dev/null 2>&1; then
         READY=1
         break
     fi
@@ -378,35 +377,33 @@ echo ""
 # ------------------------------------------------------------------------------
 
 echo "--- 1. CLI Discovery & Help Commands ---"
-assert_contains "event bus, rules, and action execution" "Top-level help" opal-event --help
-assert_contains "Manage rules that match events to actions" "Rules subcommand help" opal-event rules --help
-assert_contains "Manage registered actions" "Actions subcommand help" opal-event actions --help
-assert_contains "Inspect action execution history" "Executions subcommand help" opal-event executions --help
-assert_contains "Portable, live-adjustable service settings" "Settings subcommand help" opal-event settings --help
-assert_contains "Export, validate, and import portable configuration" "Backup subcommand help" opal-event backup --help
+assert_contains "event bus, rules, and action execution" "Top-level help" opal-bus --help
+assert_contains "Manage rules that match events to actions" "Rules subcommand help" opal-bus rules --help
+assert_contains "Manage registered actions" "Actions subcommand help" opal-bus actions --help
+assert_contains "Inspect action execution history" "Executions subcommand help" opal-bus executions --help
+assert_contains "Portable, live-adjustable service settings" "Config subcommand help" opal-bus config --help
+assert_contains "Stored events" "Event subcommand help" opal-bus event --help
 
 echo ""
 echo "--- 2. Service Health, Readiness & Diagnostics ---"
-assert_contains "status" "Health summary check" opal-event info health
-assert_contains "ok" "Liveness probe (info health --live)" opal-event info health --live
-assert_contains "ok" "Readiness probe (info health --ready)" opal-event info health --ready
-assert_contains "version" "Service info summary" opal-event info get
-assert_contains "ok" "Ping probe" opal-event info ping
-assert_contains "observed_events" "Stats summary" opal-event info stats
-assert_json "Stats formatted as JSON" opal-event --json info stats
-assert_contains "publish" "Command tree renders (ASCII)" opal-event tree --ascii
+assert_contains "status" "Health summary check" opal-bus service health
+assert_contains "ok" "Liveness probe (service health --live)" opal-bus service health --live
+assert_contains "ok" "Readiness probe (service health --ready)" opal-bus service health --ready
+assert_contains "observed_events" "Stats summary" opal-bus service health
+assert_json "Health formatted as JSON" opal-bus --json service health
+assert_contains "publish" "Command tree renders (ASCII)" opal-bus tree --ascii
 
 echo ""
 echo "--- 3. Portable Settings Management ---"
-assert_contains "max_event_bytes" "Get portable settings" opal-event settings get
-assert_json "Get portable settings as JSON" opal-event --json settings get
-assert_success "Update portable settings (max_event_bytes)" opal-event settings update --json '{"max_event_bytes": 524288}'
-assert_contains "524288" "Verify updated settings" opal-event --json settings get
+assert_contains "max_event_bytes" "List portable settings" opal-bus config setting list
+assert_json "List portable settings as JSON" opal-bus --json config setting list
+assert_success "Set portable setting (zeromq.max_event_bytes)" opal-bus config setting set --name zeromq.max_event_bytes --value 524288
+assert_contains "524288" "Verify updated setting" opal-bus config setting show --name zeromq.max_event_bytes
 
 echo ""
 echo "--- 4. Action Management Lifecycle ---"
-assert_contains "bootstrap_action" "List registered actions" opal-event actions list
-assert_json "List actions as JSON" opal-event --json actions list
+assert_contains "bootstrap_action" "List registered actions" opal-bus actions list
+assert_json "List actions as JSON" opal-bus --json actions list
 
 ACTION_PAYLOAD='{
   "id": "cli_shell_action",
@@ -418,8 +415,8 @@ ACTION_PAYLOAD='{
   "stdin": "none",
   "timeout_seconds": 5
 }'
-assert_success "Create action with --json" opal-event actions create --json "${ACTION_PAYLOAD}"
-assert_contains "cli_shell_action" "Get action by ID" opal-event actions get cli_shell_action
+assert_success "Create action with --json" opal-bus actions create --json "${ACTION_PAYLOAD}"
+assert_contains "cli_shell_action" "Get action by ID" opal-bus actions get cli_shell_action
 
 # Create action using --file
 FILE_ACTION_PATH="${TEST_TMPDIR}/file_action.json"
@@ -435,20 +432,20 @@ cat <<EOF > "${FILE_ACTION_PATH}"
   "timeout_seconds": 5
 }
 EOF
-assert_success "Create action with --file" opal-event actions create --file "$(native_path "${FILE_ACTION_PATH}")"
-assert_contains "cli_file_action" "Get file-created action" opal-event actions get cli_file_action
+assert_success "Create action with --file" opal-bus actions create --file "$(native_path "${FILE_ACTION_PATH}")"
+assert_contains "cli_file_action" "Get file-created action" opal-bus actions get cli_file_action
 
-assert_success "Update action (disable)" opal-event actions update cli_shell_action --json '{"enabled": false}'
-assert_contains "no" "Verify action disabled" opal-event actions get cli_shell_action
-assert_success "Update action (re-enable)" opal-event actions update cli_shell_action --json '{"enabled": true}'
+assert_success "Update action (disable)" opal-bus actions update cli_shell_action --json '{"enabled": false}'
+assert_contains "no" "Verify action disabled" opal-bus actions get cli_shell_action
+assert_success "Update action (re-enable)" opal-bus actions update cli_shell_action --json '{"enabled": true}'
 
-assert_success "Execute action manually" opal-event actions execute cli_shell_action --event-json '{"topic": "cli.manual", "data": {"msg": "exec_test"}}'
-assert_success "Delete standalone action" opal-event actions delete cli_file_action
+assert_success "Execute action manually" opal-bus actions execute cli_shell_action --event-json '{"topic": "cli.manual", "data": {"msg": "exec_test"}}'
+assert_success "Delete standalone action" opal-bus actions delete cli_file_action
 
 echo ""
 echo "--- 5. Rule Management Lifecycle ---"
-assert_contains "bootstrap_rule" "List rules" opal-event rules list
-assert_json "List rules as JSON" opal-event --json rules list
+assert_contains "bootstrap_rule" "List rules" opal-bus rules list
+assert_json "List rules as JSON" opal-bus --json rules list
 
 RULE_PAYLOAD='{
   "id": "cli_test_rule",
@@ -465,8 +462,8 @@ RULE_PAYLOAD='{
     "cli_shell_action"
   ]
 }'
-assert_success "Create rule with --json" opal-event rules create --json "${RULE_PAYLOAD}"
-assert_contains "cli_test_rule" "Get rule by ID" opal-event rules get cli_test_rule
+assert_success "Create rule with --json" opal-bus rules create --json "${RULE_PAYLOAD}"
+assert_contains "cli_test_rule" "Get rule by ID" opal-bus rules get cli_test_rule
 
 # Create rule using --file
 FILE_RULE_PATH="${TEST_TMPDIR}/file_rule.json"
@@ -479,91 +476,100 @@ cat <<'EOF' > "${FILE_RULE_PATH}"
   "actions": ["cli_shell_action"]
 }
 EOF
-assert_success "Create rule with --file" opal-event rules create --file "$(native_path "${FILE_RULE_PATH}")"
-assert_contains "cli_file_rule" "Get file-created rule" opal-event rules get cli_file_rule
+assert_success "Create rule with --file" opal-bus rules create --file "$(native_path "${FILE_RULE_PATH}")"
+assert_contains "cli_file_rule" "Get file-created rule" opal-bus rules get cli_file_rule
 
-assert_contains '"matched": true' "Test rule with matching event" opal-event rules test cli_test_rule --event-json '{"topic": "cli.test.run", "data": {"trigger": "now"}}'
-assert_contains '"matched": false' "Test rule with non-matching event" opal-event rules test cli_test_rule --event-json '{"topic": "cli.test.run", "data": {"trigger": "later"}}'
+assert_contains '"matched": true' "Test rule with matching event" opal-bus rules test cli_test_rule --event-json '{"topic": "cli.test.run", "data": {"trigger": "now"}}'
+assert_contains '"matched": false' "Test rule with non-matching event" opal-bus rules test cli_test_rule --event-json '{"topic": "cli.test.run", "data": {"trigger": "later"}}'
 
-assert_success "Update rule (disable)" opal-event rules update cli_test_rule --json '{"enabled": false}'
-assert_contains "no" "Verify rule disabled" opal-event rules get cli_test_rule
-assert_success "Update rule (re-enable)" opal-event rules update cli_test_rule --json '{"enabled": true}'
-assert_success "Delete standalone rule" opal-event rules delete cli_file_rule
+assert_success "Update rule (disable)" opal-bus rules update cli_test_rule --json '{"enabled": false}'
+assert_contains "no" "Verify rule disabled" opal-bus rules get cli_test_rule
+assert_success "Update rule (re-enable)" opal-bus rules update cli_test_rule --json '{"enabled": true}'
+assert_success "Delete standalone rule" opal-bus rules delete cli_file_rule
 
 echo ""
 echo "--- 6. Action-Rule Dependency Enforcement ---"
 # Deleting an action currently referenced by an active rule must fail with HTTP 409 conflict (exit code 1)
-assert_exit_code 1 "Reject action deletion when referenced by rule (409 Conflict)" opal-event actions delete cli_shell_action
+assert_exit_code 1 "Reject action deletion when referenced by rule (409 Conflict)" opal-bus actions delete cli_shell_action
 
 echo ""
 echo "--- 7. Event Bus Publishing & Inspection ---"
 CUSTOM_EVENT_ID="123e4567-e89b-42d3-a456-426614174000"
-assert_success "Publish event" opal-event publish cli.test.event --data-json '{"trigger": "now", "msg": "hello from publish"}'
-assert_success "Publish event with custom ID, source, timestamp" opal-event publish cli.custom.event --data-json '{"foo": "bar"}' --id "${CUSTOM_EVENT_ID}" --source "cli-suite" --timestamp "2026-10-24T20:00:00Z"
-assert_exit_code 1 "Reject publish with non-UUID --id (422)" opal-event publish cli.custom.event --data-json '{"foo": "bar"}' --id "not-a-uuid"
+assert_success "Publish event" opal-bus event publish cli.test.event --data-json '{"trigger": "now", "msg": "hello from publish"}'
+assert_success "Publish event with custom ID, source, timestamp" opal-bus event publish cli.custom.event --data-json '{"foo": "bar"}' --id "${CUSTOM_EVENT_ID}" --source "cli-suite" --timestamp "2026-10-24T20:00:00Z"
+assert_exit_code 1 "Reject publish with non-UUID --id (422)" opal-bus event publish cli.custom.event --data-json '{"foo": "bar"}' --id "not-a-uuid"
 
 # Wait briefly for persistence
 sleep 0.4
 
-assert_contains "${CUSTOM_EVENT_ID}" "List events" opal-event list
-assert_json "List events as JSON" opal-event --json list
-assert_contains "${CUSTOM_EVENT_ID}" "List events filtered by topic" opal-event list --topic cli.custom.event
-assert_contains "${CUSTOM_EVENT_ID}" "List events filtered by source" opal-event list --source cli-suite
-assert_success "List events with limit" opal-event list --limit 1
-assert_contains "${CUSTOM_EVENT_ID}" "Get event by ID" opal-event get "${CUSTOM_EVENT_ID}"
-assert_contains "cli." "List observed topics" opal-event topics
-assert_success "Delete event by ID" opal-event delete "${CUSTOM_EVENT_ID}"
-assert_exit_code 1 "Get deleted event returns 404" opal-event get "${CUSTOM_EVENT_ID}"
-assert_success "Clear all events" opal-event clear
+assert_contains "${CUSTOM_EVENT_ID}" "List events" opal-bus event list
+assert_json "List events as JSON" opal-bus --json event list
+assert_contains "${CUSTOM_EVENT_ID}" "List events filtered by topic" opal-bus event list --topic cli.custom.event
+assert_contains "${CUSTOM_EVENT_ID}" "List events filtered by source" opal-bus event list --source cli-suite
+assert_success "List events with limit" opal-bus event list --limit 1
+assert_contains "${CUSTOM_EVENT_ID}" "Get event by ID" opal-bus event get "${CUSTOM_EVENT_ID}"
+assert_contains "cli." "List observed topics" opal-bus event topics
+assert_success "Delete event by ID" opal-bus event remove "${CUSTOM_EVENT_ID}"
+assert_exit_code 1 "Get deleted event returns 404" opal-bus event get "${CUSTOM_EVENT_ID}"
+assert_success "Clear all events" opal-bus event clear
 
 echo ""
 echo "--- 8. Action Execution History ---"
-assert_success "List action executions" opal-event executions list
-assert_json "List executions as JSON" opal-event --json executions list
-assert_success "List executions filtered by status" opal-event executions list --status succeeded
-assert_success "List executions filtered by action ID" opal-event executions list --action-id cli_shell_action
+assert_success "List action executions" opal-bus executions list
+assert_json "List executions as JSON" opal-bus --json executions list
+assert_success "List executions filtered by status" opal-bus executions list --status succeeded
+assert_success "List executions filtered by action ID" opal-bus executions list --action-id cli_shell_action
 
 # Fetch execution ID from JSON list
-EXECUTION_ID="$(opal-event --json executions list | ${PYTHON} -c "import sys, json; data = json.load(sys.stdin); print(data[0]['id'] if data else '')")"
+EXECUTION_ID="$(opal-bus --json executions list | ${PYTHON} -c "import sys, json; data = json.load(sys.stdin); print(data[0]['id'] if data else '')")"
 if [ -n "${EXECUTION_ID}" ]; then
-    assert_contains "${EXECUTION_ID}" "Get execution details by ID" opal-event executions get "${EXECUTION_ID}"
+    assert_contains "${EXECUTION_ID}" "Get execution details by ID" opal-bus executions get "${EXECUTION_ID}"
 else
     echo "  [SKIP] Executions list empty; skipping executions get"
 fi
 
 echo ""
-echo "--- 9. Configuration Backup Lifecycle ---"
-BACKUP_FILE="${TEST_TMPDIR}/backup_export.json"
-assert_success "Export configuration to file" opal-event backup export --output "$(native_path "${BACKUP_FILE}")"
-assert_json "Export configuration to stdout" opal-event backup export
+echo "--- 9. Configuration Snapshot Lifecycle ---"
+SNAPSHOT_FILE="${TEST_TMPDIR}/snapshot.json"
+assert_success "Save configuration snapshot to file" opal-bus config save --out "$(native_path "${SNAPSHOT_FILE}")"
 
-assert_contains '"valid": true' "Validate exported backup file" opal-event backup validate --file "${BACKUP_FILE}"
-assert_contains '"valid": true' "Validate backup via --json" opal-event backup validate --json '{"format_version": 1, "settings": {"max_event_bytes": 1048576, "execution": {}, "persistence": {}}, "actions": [], "rules": []}'
-assert_exit_code 1 "Reject invalid backup via --json (validation error)" opal-event backup validate --json '{"invalid": true}'
+assert_contains '"valid": true' "Validate saved snapshot file" opal-bus config validate --in "$(native_path "${SNAPSHOT_FILE}")"
 
-# `backup import` takes the bare ConfigBackup bundle (If-Match is auto-fetched)
-assert_success "Import configuration from file" opal-event backup import --file "$(native_path "${BACKUP_FILE}")"
+INVALID_SNAPSHOT="${TEST_TMPDIR}/invalid_snapshot.json"
+cat <<'EOF' > "${INVALID_SNAPSHOT}"
+{"snapshot": {"invalid": true}}
+EOF
+assert_contains '"valid": false' "Reject invalid snapshot" opal-bus config validate --in "$(native_path "${INVALID_SNAPSHOT}")"
+
+# Wrap the saved snapshot in the load envelope {"snapshot": ...}
+LOAD_FILE="${TEST_TMPDIR}/load_snapshot.json"
+"${PYTHON}" - "${SNAPSHOT_FILE}" "${LOAD_FILE}" <<'PY'
+import json, sys
+snap = json.load(open(sys.argv[1]))
+json.dump({"snapshot": snap}, open(sys.argv[2], "w"))
+PY
+assert_success "Load configuration snapshot from file" opal-bus config load --in "$(native_path "${LOAD_FILE}")"
 
 echo ""
 echo "--- 10. Rule and Action Cleanup ---"
-assert_success "Delete rule" opal-event rules delete cli_test_rule
-assert_success "Delete action after rule removal" opal-event actions delete cli_shell_action
+assert_success "Delete rule" opal-bus rules delete cli_test_rule
+assert_success "Delete action after rule removal" opal-bus actions delete cli_shell_action
 
 echo ""
 echo "--- 11. Global Options & Correlation Context Headers ---"
-assert_json "Global --json flag output" opal-event --json info health
-assert_success "Global --timeout option" opal-event --timeout 15.0 info health
-assert_success "Global correlation headers (session, transaction, causation)" opal-event --opal-session-id "sess-123" --opal-transaction-id "tx-456" --opal-causation-id "cause-789" info health
+assert_json "Global --json flag output" opal-bus --json service health
+assert_success "Global --timeout option" opal-bus --timeout 15.0 service health
+assert_success "Global correlation headers (session, transaction, causation)" opal-bus --opal-session-id "sess-123" --opal-transaction-id "tx-456" --opal-causation-id "cause-789" service health
 
 echo ""
 echo "--- 12. Error Handling & Exit Codes ---"
-assert_exit_code 1 "HTTP 404 for nonexistent event" opal-event get nonexistent-event-id-999
-assert_exit_code 1 "HTTP 404 for nonexistent rule" opal-event rules get nonexistent-rule-id-999
-assert_exit_code 1 "HTTP 404 for nonexistent action" opal-event actions get nonexistent-action-id-999
-assert_exit_code 1 "HTTP 422 for malformed rule payload" opal-event rules create --json '{"id": "bad", "actions": "not-a-list"}'
-assert_exit_code 2 "Exit 2 for invalid CLI option" opal-event --invalid-flag-xyz
-assert_exit_code 2 "Exit 2 for unknown subcommand" opal-event nonexistent-subcommand-xyz
-assert_exit_code 2 "Exit 2 when API service is unreachable" opal-event --api-url "http://127.0.0.1:1" --timeout 0.1 info health
+assert_exit_code 1 "HTTP 404 for nonexistent event" opal-bus event get nonexistent-event-id-999
+assert_exit_code 1 "HTTP 404 for nonexistent rule" opal-bus rules get nonexistent-rule-id-999
+assert_exit_code 1 "HTTP 404 for nonexistent action" opal-bus actions get nonexistent-action-id-999
+assert_exit_code 1 "HTTP 422 for malformed rule payload" opal-bus rules create --json '{"id": "bad", "actions": "not-a-list"}'
+assert_exit_code 2 "Exit 2 for invalid CLI option" opal-bus --invalid-flag-xyz
+assert_exit_code 2 "Exit 2 for unknown subcommand" opal-bus nonexistent-subcommand-xyz
+assert_exit_code 2 "Exit 2 when API service is unreachable" opal-bus --api-url "http://127.0.0.1:1" --timeout 0.1 service health
 
 # ------------------------------------------------------------------------------
 # 5. Summary and Results
@@ -574,7 +580,7 @@ echo "TEST SUMMARY: ${PASSED}/${TOTAL} passed, ${FAILED} failed"
 echo "=============================================================================="
 
 if [ "${FAILED}" -eq 0 ]; then
-    echo "All OPAL Event CLI capability tests passed successfully."
+    echo "All OPAL Bus CLI capability tests passed successfully."
     exit 0
 else
     echo "Some tests failed. Review the output above."

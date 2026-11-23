@@ -1,6 +1,6 @@
-# OPAL Event Cookbook
+# OPAL Bus Cookbook
 
-*The nervous system recipes: twenty things OPAL Event does alone, and twenty more it
+*The nervous system recipes: twenty things OPAL Bus does alone, and twenty more it
 does holding hands with Listen, Look, Say, Think, Device, and friends.*
 
 Every snippet lives in its own fenced `bash` block, so documentation renderers that
@@ -13,15 +13,15 @@ this checkout.
 
 ```bash
 # Terminal 1 — the service (REST :8080, ZMQ producer :5555, consumer :5556)
-opal-event-svc --config config/opal_event.yaml
+opal-bus-svc --config config/opal_event.yaml
 
 # …or let the CLI manage it in the background:
-opal event service start
+opal bus service start
 ```
 
 ```bash
 # Terminal 2 — prove it's alive before anything else
-opal event info health --ready
+opal bus service health --ready
 ```
 
 > **Ports assumed below:** Event `8080`, Listen `8000`, Say `8001`, Look `8002`,
@@ -37,7 +37,7 @@ opal event info health --ready
 - [Introduction](#introduction)
 - [CLI Command Tree](#cli-command-tree)
 - [Recipes](#recipes)
-  - [Local recipes — 20+ one-liners with nothing but opal-event](#local-recipes--20-one-liners-with-nothing-but-opal-event)
+  - [Local recipes — 20+ one-liners with nothing but opal-bus](#local-recipes--20-one-liners-with-nothing-but-opal-bus)
   - [Combined — 20 recipes across two or more OPAL services](#combined--20-recipes-across-two-or-more-opal-services)
 
 ## Introduction
@@ -52,9 +52,9 @@ local services. Each one owns exactly one faculty; none reaches inside another.
 | **Say** (`opal say`) | Voice | Text-to-speech over host engines (Piper, Kokoro). Returns audio bytes; `--play` renders locally. |
 | **Think** (`opal think`) | Reasoning | Bounded async tasks on configured models. Can discover and invoke Event actions over REST (`event.base_url`). |
 | **Device** (`opal-device`) | Touch | Device registry, groups, federation, its own `/event/` history + SSE. |
-| **Event** (`opal event`) | **Nervous system** | This module. Moves events between services, matches rules, runs actions. |
+| **Event** (`opal bus`) | **Nervous system** | This module. Moves events between services, matches rules, runs actions. |
 
-OPAL Event is the bridge between *noticing* and *doing*:
+OPAL Bus is the bridge between *noticing* and *doing*:
 
 ```text
 opal-look sees a person ───────┐
@@ -80,7 +80,7 @@ log is where you check what actually ran.
 ## CLI Command Tree
 
 Each checkout installs its own `opal` entry point that mounts the sibling CLIs it can
-import, plus a standalone alias (`opal-event`, `opal-say`, `opal-look`, `opal-think`,
+import, plus a standalone alias (`opal-bus`, `opal-say`, `opal-look`, `opal-think`,
 `opal-device`, `opal-yolo`). In a shared venv the tree below is the union; in a single
 checkout you get that repo's slice. `opal <suite> tree` prints the live tree anywhere
 it exists.
@@ -154,22 +154,16 @@ opal
 │   ├── service                 start | stop | log
 │   └── tree
 │
-├── event                       nervous system — THIS MODULE
-│   │                           (svc: opal-event-svc, REST :8080, ZMQ :5555/:5556)
-│   ├── publish TOPIC --data-json JSON   [--id] [--source] [--timestamp]
-│   ├── list | get | delete | clear | topics        (stored event history)
-│   ├── history                 list | show | remove | clear | topics  (same data)
-│   ├── info                    get | ping | health [--live|--ready] | stats
+├── bus                         nervous system — THIS MODULE
+│   │                           (svc: opal-bus-svc, REST :8080, ZMQ :5555/:5556)
+│   ├── event                   publish | list | get | remove | clear | topics
 │   ├── rules                   list | create | get | update | delete | test
 │   ├── actions                 list | create | get | update | delete | execute
 │   ├── executions              list | get
-│   ├── settings                get | update | get-key | set-key | reset-key
-│   ├── setting                 get | get-key | set-key | reset-key  (flat aliases)
-│   ├── config                  setting list | show | set | remove | update
-│   ├── profiles                list | create | get | update | delete | activate
+│   ├── config                  save | load | validate | setting list | show | set | remove
+│   ├── profile                 list | add | show | update | remove | activate
 │   ├── personas                list | create | get | update | delete | validate
-│   ├── backup                  export | validate | import
-│   ├── service                 start | stop | log | view
+│   ├── service                 health [--live|--ready] | start | stop | log | view
 │   ├── log [--lines N] [--follow/--no-follow]
 │   └── tree [--ascii]
 │
@@ -201,143 +195,144 @@ opal-yolo / yolo-look           remote vision engine — opal-look-yolo
 └── hardware  list | show
 ```
 
-**Global flags for `opal event`** (place right after `event`, before the subcommand):
+**Global flags for `opal bus`** (place right after `bus`, before the subcommand):
 `--api-url`, `--token`, `--json`, `--timeout`, `--opal-session-id`,
 `--opal-transaction-id`, `--opal-causation-id`, `--env-file`, `--no-env-file`.
 
 ## Recipes
 
-### Local recipes — 20+ one-liners with nothing but opal-event
+### Local recipes — 20+ one-liners with nothing but opal-bus
 
 The chain below builds on itself: service → publish → inspect → action → rule →
-fire → audit → tune → snapshot → stop. Each step needs only `opal-event` installed.
+fire → audit → tune → snapshot → stop. Each step needs only `opal-bus` installed.
 
 **1. Bring the managed service up in the background** — pidfile + log bookkeeping, returns immediately.
 
 ```bash
-opal event service start
+opal bus service start
 ```
 
 **2. Gate on real readiness** — `--ready` checks broker *and* database, exiting non-zero until both are up; perfect for scripts.
 
 ```bash
-opal event info health --ready
+opal bus service health --ready
 ```
 
 **3. Publish your first event** — `202 Accepted` means validated and handed to the bus.
 
 ```bash
-opal event publish demo.hello --data-json '{"msg": "the nervous system is awake"}' --source quickstart
+opal bus event publish demo.hello --data-json '{"msg": "the nervous system is awake"}' --source quickstart
 ```
 
 **4. See it in history** — `persistence.event_mode: all` stores everything observed.
 
 ```bash
-opal event list --limit 5
+opal bus event list --limit 5
 ```
 
 **5. Pull the full envelope** — id, source, timestamp, data: the whole normalized event.
 
 ```bash
-opal event get <id>
+opal bus event get <id>
 ```
 
 **6. Ask which topics have traffic** — the topic catalog is derived from observed events.
 
 ```bash
-opal event topics
+opal bus event topics
 ```
 
 **7. Backfill with an explicit id and timestamp** — caller-supplied metadata is honored; history filters understand full RFC3339.
 
 ```bash
-opal event publish demo.backfill --id "42" --source backfill --timestamp "2020-01-01T11:00:00Z" --data-json '{"batch": "january"}'
+opal bus event publish demo.backfill --id "42" --source backfill --timestamp "2020-01-01T11:00:00Z" --data-json '{"batch": "january"}'
 ```
 
 **8. Register a harmless action** — `shell`/`exec` mode runs an argv array (no shell string); `{{data.name}}` templates from the event.
 
 ```bash
-opal event actions create --json '{"id":"greeter","type":"shell","enabled":true,"mode":"exec","executable":"/bin/echo","args":["Hello, {{data.name}}!"],"stdin":"none","timeout_seconds":10}'
+opal bus actions create --json '{"id":"greeter","type":"shell","enabled":true,"mode":"exec","executable":"/bin/echo","args":["Hello, {{data.name}}!"],"stdin":"none","timeout_seconds":10}'
 ```
 
 **9. Wire a topic to that action** — conditions AND together; `exists` gates on presence.
 
 ```bash
-opal event rules create --json '{"id":"greeting_rule","enabled":true,"topic":"demo.greeting","conditions":[{"path":"data.name","operator":"exists","value":true}],"actions":["greeter"]}'
+opal bus rules create --json '{"id":"greeting_rule","enabled":true,"topic":"demo.greeting","conditions":[{"path":"data.name","operator":"exists","value":true}],"actions":["greeter"]}'
 ```
 
 **10. Dry-run the rule first** — `rules test` evaluates the match without executing anything.
 
 ```bash
-opal event rules test greeting_rule --event-json '{"topic":"demo.greeting","data":{"name":"Ada"}}'
+opal bus rules test greeting_rule --event-json '{"topic":"demo.greeting","data":{"name":"Ada"}}'
 ```
 
 **11. Fire for real** — the match schedules `greeter` on a worker.
 
 ```bash
-opal event publish demo.greeting --data-json '{"name":"Ada"}' --source demo
+opal bus event publish demo.greeting --data-json '{"name":"Ada"}' --source demo
 ```
 
 **12. Read the audit trail** — every dispatch writes a record: status, timing, stdout, exit code.
 
 ```bash
-opal event executions list --rule-id greeting_rule
+opal bus executions list --rule-id greeting_rule
 ```
 
 **13. Inspect one execution** — the detail view shows the rendered argv and captured output.
 
 ```bash
-opal event executions get <exec-id>
+opal bus executions get <exec-id>
 ```
 
 **14. Invoke an action by hand** — `execute` needs no matching rule; great for testing and re-runs (`trigger=manual` in the record).
 
 ```bash
-opal event actions execute greeter --event-json '{"topic":"demo.manual","data":{"name":"Grace"}}'
+opal bus actions execute greeter --event-json '{"topic":"demo.manual","data":{"name":"Grace"}}'
 ```
 
 **15. Silence a noisy rule without deleting it** — hot reload, CLI auto-fetches the `If-Match` ETag.
 
 ```bash
-opal event rules update greeting_rule --json '{"enabled": false}'
+opal bus rules update greeting_rule --json '{"enabled": false}'
 ```
 
 **16. Read one portable setting** — shows the value, the schema default, and whether you're on the default.
 
 ```bash
-opal event settings get-key execution.queue_size
+opal bus config setting show --name execution.queue_size
 ```
 
 **17. Tune it live** — revision-guarded; a stale precondition returns `412`.
 
 ```bash
-opal event settings set-key execution.queue_size --value 200
+opal bus config setting set --name execution.queue_size --value 200
 ```
 
-**18. Snapshot the whole portable config** — export excludes secrets and history; `validate` exits 1 on a bad bundle, handy in CI.
+**18. Snapshot the whole portable config** — snapshots exclude secrets and history; `validate` exits 1 on a bad bundle, handy in CI.
 
 ```bash
-opal event backup export --output snapshot.json && opal event backup validate --file snapshot.json
+opal bus config save --out snapshot.json && opal bus config validate --in snapshot.json
 ```
 
 **19. Swap operating defaults with a profile** — a profile is a named preset of portable settings; activating it applies the preset atomically and deactivates the others.
 
 ```bash
-opal event profiles create "Night" --json '{"name":"Night","description":"Small queue, short timeouts","settings":{"execution.queue_size":50}}'
-opal event profiles activate 1
+echo '{"execution.queue_size": 50}' > night-values.json
+opal bus profile add --name "Night" --description "Small queue, short timeouts" --shared night-values.json
+opal bus profile activate 1
 ```
 
 **20. Register an automation identity** — personas attribute work to a consistent character (and can bind an OPAL Say `voice_id` for spoken output).
 
 ```bash
-opal event personas create --json '{"persona_id":"nightwatch","name":"Night Watch","enabled":true}'
-opal event personas validate nightwatch
+opal bus personas create --json '{"persona_id":"nightwatch","name":"Night Watch","enabled":true}'
+opal bus personas validate nightwatch
 ```
 
 **21. Ask the counters** — `observed_events`, `matched_events`, `invalid_events`, and friends.
 
 ```bash
-opal event info stats
+opal bus service health
 ```
 
 **22. Tail the entire bus** — the single most useful debugging trick: subscribe to everything.
@@ -355,24 +350,24 @@ python -c "import zmq,json,time;p=zmq.Context().socket(zmq.PUB);p.connect('tcp:/
 **24. Tail the service log without leaving the CLI** — prints the last N lines then follows until Ctrl+C.
 
 ```bash
-opal event log --lines 30 --no-follow
+opal bus log --lines 30 --no-follow
 ```
 
 **25. Print the live command tree** — generated from the installed Typer app, so it always matches your version.
 
 ```bash
-opal event tree
+opal bus tree
 ```
 
 **26. Wipe event history (carefully)** — deletes *all* stored events; rules keep running.
 
 ```bash
-opal event clear
+opal bus event clear
 ```
 
 ### Combined — 20 recipes across two or more OPAL services
 
-Each of these uses `opal event` **plus at least one sibling**. Where an action runs a
+Each of these uses `opal bus` **plus at least one sibling**. Where an action runs a
 sibling CLI, that sibling's console script must be on the service's `PATH` — the
 standalone aliases (`opal-say`, `opal-look`, `opal-think`, `opal-device`) are safer
 than the shared `opal` root, since each checkout owns its own `opal`. For `http`
@@ -384,24 +379,24 @@ allowlisted at all.
 **1. The voice doorbell** — Listen hears an intent, Event routes it, Say speaks it. Register a shell action that calls Say's CLI with the event's `text` field.
 
 ```bash
-opal event actions create --json '{"id":"speak","type":"shell","enabled":true,"mode":"exec","executable":"opal-say","args":["generate","{{data.text}}","--play"],"stdin":"none","timeout_seconds":30}'
-opal event rules create --json '{"id":"announce_intents","enabled":true,"topic":"opal.listen.intent.match","conditions":[{"path":"data.intent","operator":"eq","value":"announce"}],"actions":["speak"]}'
-opal event publish opal.listen.intent.match --source opal-listen --data-json '{"intent":"announce","text":"Dinner is ready."}'
+opal bus actions create --json '{"id":"speak","type":"shell","enabled":true,"mode":"exec","executable":"opal-say","args":["generate","{{data.text}}","--play"],"stdin":"none","timeout_seconds":30}'
+opal bus rules create --json '{"id":"announce_intents","enabled":true,"topic":"opal.listen.intent.match","conditions":[{"path":"data.intent","operator":"eq","value":"announce"}],"actions":["speak"]}'
+opal bus event publish opal.listen.intent.match --source opal-listen --data-json '{"intent":"announce","text":"Dinner is ready."}'
 ```
 
 **2. Publish onto the bus from the Listen CLI** — `opal listen event publish` writes a proper envelope (topic frame + JSON frame) straight to the ZMQ endpoint, so it lands in the same history REST-published events do.
 
 ```bash
 opal listen event publish demo.from.listen '{"heard": "kitchen light"}'
-opal event list --topic demo.from.listen
+opal bus event list --topic demo.from.listen
 ```
 
 **3. Type a command, hear the confirmation** — dry-run intent matching without a microphone (`test text`), then let a rule confirm it out loud.
 
 ```bash
 opal listen test text "computer, turn on the kitchen light"
-opal event publish opal.listen.intent.match --source opal-listen --data-json '{"intent":"light_turn_on","room":"kitchen","text":"Kitchen light on."}'
-opal event executions list --rule-id announce_intents
+opal bus event publish opal.listen.intent.match --source opal-listen --data-json '{"intent":"light_turn_on","room":"kitchen","text":"Kitchen light on."}'
+opal bus executions list --rule-id announce_intents
 ```
 
 **4. Eyes to mouth** — run a single-image prediction in Look, republish the result as a bus event, let the shipped `front_door_alert` rule (or your own) fire the speaker.
@@ -409,8 +404,8 @@ opal event executions list --rule-id announce_intents
 ```bash
 opal look model load synthetic-det --engine synthetic
 opal look predict image --engine synthetic --model synthetic-det --source porch.jpg
-opal event publish vision.object.detected --source opal-look --data-json '{"object":"person","camera":"front_door","confidence":0.94}'
-opal event executions list --limit 5
+opal bus event publish vision.object.detected --source opal-look --data-json '{"object":"person","camera":"front_door","confidence":0.94}'
+opal bus executions list --limit 5
 ```
 
 **5. Republish a live Look stream onto the bus** — Look streams emit SSE, not bus topics. This tiny bridge turns `stream watch` detections into `vision.stream.detection` events any rule can consume.
@@ -422,16 +417,16 @@ opal look stream watch str-42 | python -c "import sys,json,subprocess;[subproces
 **6. Snapshot on demand** — an event becomes a camera shutter: the action grabs a frame from a running Look stream named in the event data.
 
 ```bash
-opal event actions create --json '{"id":"snap","type":"shell","enabled":true,"mode":"exec","executable":"opal-look","args":["stream","snapshot","{{data.stream}}","--out","{{data.out}}"],"stdin":"none","timeout_seconds":15}'
-opal event publish camera.snapshot.request --data-json '{"stream":"str-42","out":"doorcam.jpg"}'
+opal bus actions create --json '{"id":"snap","type":"shell","enabled":true,"mode":"exec","executable":"opal-look","args":["stream","snapshot","{{data.stream}}","--out","{{data.out}}"],"stdin":"none","timeout_seconds":15}'
+opal bus event publish camera.snapshot.request --data-json '{"stream":"str-42","out":"doorcam.jpg"}'
 ```
 
 **7. Kick off a Think task when an event fires** — the action hands `data.prompt` to Think and detaches so the event bus never blocks on the model.
 
 ```bash
-opal event actions create --json '{"id":"think_it","type":"shell","enabled":true,"mode":"exec","executable":"opal-think","args":["task","create","--prompt","{{data.prompt}}","--detach"],"stdin":"none","timeout_seconds":15}'
-opal event rules create --json '{"id":"ask_the_brain","enabled":true,"topic":"think.request","conditions":[],"actions":["think_it"]}'
-opal event publish think.request --data-json '{"prompt":"Summarize the last deploy in one sentence."}'
+opal bus actions create --json '{"id":"think_it","type":"shell","enabled":true,"mode":"exec","executable":"opal-think","args":["task","create","--prompt","{{data.prompt}}","--detach"],"stdin":"none","timeout_seconds":15}'
+opal bus rules create --json '{"id":"ask_the_brain","enabled":true,"topic":"think.request","conditions":[],"actions":["think_it"]}'
+opal bus event publish think.request --data-json '{"prompt":"Summarize the last deploy in one sentence."}'
 opal think task list --limit 5
 ```
 
@@ -440,58 +435,58 @@ opal think task list --limit 5
 ```bash
 opal think config setting set event.base_url '"http://127.0.0.1:8080"'
 opal think ask "Use the 'speak' action to say 'the circuit is complete'." 
-opal event executions list --action-id speak
+opal bus executions list --action-id speak
 ```
 
 **9. An HTTP action straight into Think's REST API** — no CLI hop: extend the allowlist to include `127.0.0.1:8083`, restart, then template the task body. Types survive when `{{…}}` is the whole string.
 
 ```bash
-opal event actions create --json '{"id":"think_http","type":"http","enabled":true,"method":"POST","url":"http://127.0.0.1:8083/api/v1/task/","body_mode":"template","body":{"prompt":"{{data.prompt}}","max_steps":4},"timeout_seconds":15}'
-opal event actions execute think_http --event-json '{"topic":"think.http","data":{"prompt":"Draft a haiku about event buses."}}'
+opal bus actions create --json '{"id":"think_http","type":"http","enabled":true,"method":"POST","url":"http://127.0.0.1:8083/api/v1/task/","body_mode":"template","body":{"prompt":"{{data.prompt}}","max_steps":4},"timeout_seconds":15}'
+opal bus actions execute think_http --event-json '{"topic":"think.http","data":{"prompt":"Draft a haiku about event buses."}}'
 ```
 
 **10. Person at the front door** — the flagship chain: Look (or a simulation) detects, the preconfigured `front_door_alert` rule matches `vision.*` + `object == person`, and Say announces it — add `speak` to the rule's action list to hear it.
 
 ```bash
-opal event rules test front_door_alert --event-json '{"topic":"vision.object.detected","data":{"object":"person","camera":"front_door","confidence":0.94}}'
-opal event publish vision.object.detected --source opal-look --data-json '{"object":"person","camera":"front_door","confidence":0.94}'
-opal event executions list --rule-id front_door_alert
+opal bus rules test front_door_alert --event-json '{"topic":"vision.object.detected","data":{"object":"person","camera":"front_door","confidence":0.94}}'
+opal bus event publish vision.object.detected --source opal-look --data-json '{"object":"person","camera":"front_door","confidence":0.94}'
+opal bus executions list --rule-id front_door_alert
 ```
 
 **11. Fan out one alarm to three outputs** — a single `alarm.panic` event triggers the local beeper, a spoken warning through Say, and the HTTP notifier — three independent executions from one publish.
 
 ```bash
-opal event rules create --json '{"id":"panic","enabled":true,"topic":"alarm.panic","conditions":[],"actions":["honk","speak","send_notification"]}'
-opal event publish alarm.panic --data-json '{"text":"All hands on deck.","camera":"garage"}'
-opal event executions list --rule-id panic   # three records, one event
+opal bus rules create --json '{"id":"panic","enabled":true,"topic":"alarm.panic","conditions":[],"actions":["honk","speak","send_notification"]}'
+opal bus event publish alarm.panic --data-json '{"text":"All hands on deck.","camera":"garage"}'
+opal bus executions list --rule-id panic   # three records, one event
 ```
 
 **12. The daily digest** — Event keeps the audit, Think summarizes it, Say reads it over the intercom. Ears, memory, and mouth in one pipe.
 
 ```bash
-opal event --json list --limit 50 > /tmp/today.json
+opal bus --json event list --limit 50 > /tmp/today.json
 opal think ask "Summarize these events in two sentences: $(cat /tmp/today.json)"
-opal event publish digest.ready --data-json '{"text":"Here is the daily event summary."}'
+opal bus event publish digest.ready --data-json '{"text":"Here is the daily event summary."}'
 ```
 
 **13. Failed-execution watchdog** — poll the failure list, republish each new failure as `ops.exec.failed`, and let a notification rule alert on it. The bus audits itself.
 
 ```bash
-opal event --json executions list --status failed | python -c "import sys,json,subprocess;[subprocess.run(['opal','event','publish','ops.exec.failed','--data-json',json.dumps(e)]) for e in json.load(sys.stdin)]"
-opal event list --topic ops.exec.failed
+opal bus --json executions list --status failed | python -c "import sys,json,subprocess;[subprocess.run(['opal','bus','event','publish','ops.exec.failed','--data-json',json.dumps(e)]) for e in json.load(sys.stdin)]"
+opal bus event list --topic ops.exec.failed
 ```
 
 **14. Device events join the bus** — opal-device keeps its own `/event/stream` SSE. Bridge it once and every device change becomes routable through Event rules.
 
 ```bash
-opal-device watch | python -c "import sys,json,subprocess;[subprocess.run(['opal','event','publish','device.changed','--data-json',l[5:]]) for l in sys.stdin if l.startswith('data:')]"
-opal event list --topic device.changed
+opal-device watch | python -c "import sys,json,subprocess;[subprocess.run(['opal','bus','event','publish','device.changed','--data-json',l[5:]]) for l in sys.stdin if l.startswith('data:')]"
+opal bus event list --topic device.changed
 ```
 
 **15. The whole-suite backup sweep** — every service speaks the same kernel backup verbs; archive them side by side before a config spree.
 
 ```bash
-opal event backup export --output backup-event.json
+opal bus config save --out backup-bus.json
 opal say backup export --output backup-say.json
 opal look backup export > backup-look.json        # look/think/device print JSON to stdout
 opal think backup export > backup-think.json
@@ -501,30 +496,30 @@ opal-device backup export > backup-device.json
 **16. Fleet health gate** — chain readiness probes; only publish `suite.online` when every service answers. Drop this in a boot script.
 
 ```bash
-opal event info health --ready && opal say info ready && opal look info ready && opal think info ready && opal event publish suite.online --data-json '{"at":"boot"}'
+opal bus service health --ready && opal say info ready && opal look info ready && opal think info ready && opal bus event publish suite.online --data-json '{"at":"boot"}'
 ```
 
 **17. Quiet hours, event-driven** — a scheduled `house.quiet.start` event flips Say to its hushed profile and disables the noisy rule; `house.quiet.end` puts everything back. The bus manages itself.
 
 ```bash
-opal event actions create --json '{"id":"hush","type":"shell","enabled":true,"mode":"exec","executable":"opal-say","args":["profile","activate","2"],"stdin":"none","timeout_seconds":10}'
-opal event rules create --json '{"id":"quiet_hours","enabled":true,"topic":"house.quiet.start","conditions":[],"actions":["hush"]}'
-opal event publish house.quiet.start --data-json '{}'
-opal event rules update panic --json '{"enabled": false}'
+opal bus actions create --json '{"id":"hush","type":"shell","enabled":true,"mode":"exec","executable":"opal-say","args":["profile","activate","2"],"stdin":"none","timeout_seconds":10}'
+opal bus rules create --json '{"id":"quiet_hours","enabled":true,"topic":"house.quiet.start","conditions":[],"actions":["hush"]}'
+opal bus event publish house.quiet.start --data-json '{}'
+opal bus rules update panic --json '{"enabled": false}'
 ```
 
 **18. Trace one transaction across the chain** — the correlation headers are first-class citizens: publish with a session id, and the same value rides the action's outbound calls.
 
 ```bash
-opal event --opal-session-id demo-ses-1 --opal-transaction-id txn-42 publish demo.traced --data-json '{"hop":1}'
-opal event executions list --event-id <id>
+opal bus --opal-session-id demo-ses-1 --opal-transaction-id txn-42 event publish demo.traced --data-json '{"hop":1}'
+opal bus executions list --event-id <id>
 ```
 
 **19. A persona speaks for the bus** — a persona is a named automation identity that can bind an OPAL Say `voice_id`, so attributed work sounds like one consistent character. Register `herald` on Event's side, then let Say resolve the same name.
 
 ```bash
-opal event personas create --json '{"persona_id":"herald","name":"Herald","enabled":true,"voice_id":"en-us-amy-low","description":"Bus announcer"}'
-opal event personas validate herald
+opal bus personas create --json '{"persona_id":"herald","name":"Herald","enabled":true,"voice_id":"en-us-amy-low","description":"Bus announcer"}'
+opal bus personas validate herald
 opal say generate "This is Herald, reporting from the event bus." --persona herald --play
 ```
 
@@ -532,8 +527,8 @@ opal say generate "This is Herald, reporting from the event bus." --persona hera
 
 ```bash
 opal listen test regression
-opal event publish ci.regression.done --source opal-listen --data-json '{"suite":"intents","passed":true,"text":"All intent tests green."}'
-opal event executions list --rule-id announce_intents
+opal bus event publish ci.regression.done --source opal-listen --data-json '{"suite":"intents","passed":true,"text":"All intent tests green."}'
+opal bus executions list --rule-id announce_intents
 ```
 
 ---
@@ -542,13 +537,13 @@ opal event executions list --rule-id announce_intents
 
 | You want | Command |
 |---|---|
-| Publish / browse events | `publish`, `list`, `get`, `topics` |
+| Publish / browse events | `event publish/list/get/remove/clear/topics` |
 | Rules | `rules list/create/get/update/delete/test` |
 | Actions | `actions list/create/get/update/delete/execute` |
 | Executions | `executions list/get` |
-| Settings | `settings get/update/get-key/set-key/reset-key` |
-| Profiles / personas | `profiles …`, `personas …` |
-| Backup | `backup export/validate/import` |
-| Health / metrics | `info health [--live\|--ready]`, `info stats`, `info ping` |
+| Settings | `config setting list/show/set/remove` |
+| Profiles / personas | `profile …`, `personas …` |
+| Config snapshots | `config save/validate/load` |
+| Health / metrics | `service health [--live\|--ready]` |
 | Service | `service start/stop/log/view`, `log`, `tree` |
 | The wire | PUB → `:5555`, SUB ← `:5556` (topic frame + JSON frame) |

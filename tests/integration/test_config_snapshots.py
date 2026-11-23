@@ -1,4 +1,4 @@
-"""``/api/v1/config`` snapshots (v0.1.0): save (managed/response destinations), atomic
+"""``/api/v1/config`` snapshots (v0.5.0): save (managed/response destinations), atomic
 load under mandatory If-Match (428/412), non-mutating validate, module/format guards,
 and atomic recovery — a failed load preserves the prior configuration."""
 
@@ -24,7 +24,7 @@ class TestConfigSave:
         data = _save(app_client)
         assert data["managed"] is False
         snap = data["snapshot"]
-        assert snap["format_version"] == "1.0.0" and snap["module"] == "opal-event" and snap["created_at"]
+        assert snap["format_version"] == "1.0.0" and snap["module"] == "opal-bus" and snap["created_at"]
         assert set(snap["resources"]) == {"profiles", "personas", "rules", "actions"}
 
     def test_save_managed_then_load_omitted_snapshot(self, app_client):
@@ -84,6 +84,27 @@ class TestConfigLoad:
         etag = app_client.get("/api/v1/setting/").headers["etag"]
         assert _load(app_client, snapshot=bad2, etag=etag).status_code == 422
         assert app_client.get("/api/v1/rule/keep").status_code == 200
+
+    def test_legacy_opal_event_snapshot_rejected_without_mutation(self, app_client):
+        """A v0.1.0-era snapshot carries module 'opal-event': it must fail wrong_module
+        (422) and leave the live configuration untouched — clean cutover, no module alias."""
+        etag = app_client.get("/api/v1/rule/").headers["etag"]
+        rule = {"id": "keep", "enabled": True, "topic": "t", "conditions": [], "actions": []}
+        assert app_client.post("/api/v1/rule/", json=rule, headers={"If-Match": etag}).status_code == 201
+
+        legacy = _save(app_client)["snapshot"]
+        legacy["module"] = "opal-event"  # previous module identity
+        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        resp = _load(app_client, snapshot=legacy, etag=etag)
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "unprocessable_entity"
+        assert app_client.get("/api/v1/rule/keep").status_code == 200
+
+        # the same legacy snapshot is reported (not applied) by validate as well
+        resp = app_client.post("/api/v1/config/validate", json={"snapshot": legacy})
+        assert resp.status_code == 200 and resp.json()["valid"] is False
+        assert resp.json()["errors"][0]["code"] == "wrong_module"
+        assert "opal-bus" in resp.json()["errors"][0]["message"]
 
     def test_unknown_setting_key_rejected(self, app_client):
         snap = _save(app_client)["snapshot"]

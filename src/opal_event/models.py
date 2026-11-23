@@ -1,4 +1,4 @@
-"""Pydantic models mirroring the schemas in ``openapi/opal_event_v0.1.0.yaml``.
+"""Pydantic models mirroring the schemas in ``openapi/opal_bus_v0.5.0.yaml``.
 
 Field names, types, constraints, and ``additionalProperties: false`` semantics are kept in lock-step with the
 OpenAPI contract. The contract is authoritative; do not add fields here that are not present there.
@@ -608,12 +608,12 @@ class PortablePersistenceSettings(Strict):
 
 # --------------------------------------------------------------------------------------
 # Profiles (v0.1.0 kernel v3): namespaced ``OpalProfile`` documents — ``shared`` plus a
-# ``modules`` map of module-owned compartments. The opal-event compartment is an explicit
+# ``modules`` map of module-owned compartments. The opal-bus compartment is an explicit
 # empty closed schema (no profile-specific defaults); foreign compartments are stored and
 # returned verbatim. ``is_active`` is a local selection, at most one per service.
 # --------------------------------------------------------------------------------------
 
-_PROFILE_COMPARTMENT = "opal-event"
+_PROFILE_COMPARTMENT = "opal-bus"
 
 
 def _check_profile_envelope(shared: dict | None, modules: dict | None, patch: bool = False) -> None:
@@ -670,7 +670,7 @@ class Profile(Strict):
     """Kernel ``OpalProfile``: opaque string ``id``, ``shared`` and ``modules`` required
     (empty objects valid). v1.7.1 stored profiles (integer ``id``, ``settings`` preset)
     upgrade on load: ids stringify, the dropped ``settings`` preset is discarded — the
-    v3 opal-event compartment declares no fields to carry it."""
+    v3 opal-bus compartment declares no fields to carry it."""
 
     id: Annotated[str, Field(min_length=1)]
     name: Annotated[str, Field(min_length=1, max_length=100)]
@@ -686,7 +686,7 @@ class Profile(Strict):
     def _migrate_v2(cls, data):
         if isinstance(data, dict):
             data = dict(data)
-            data.pop("settings", None)  # v2 preset; v3 opal-event compartment is empty
+            data.pop("settings", None)  # v2 preset; v3 opal-bus compartment is empty
             data.setdefault("shared", {})
             data.setdefault("modules", {})
             if isinstance(data.get("id"), int):
@@ -708,12 +708,12 @@ class Settings(Strict):
 
 
 # --------------------------------------------------------------------------------------
-# Configuration snapshots (v0.1.0 kernel ``config`` tag): OpalConfigSnapshot envelope
+# Configuration snapshots (v0.5.0 kernel ``config`` tag): OpalConfigSnapshot envelope
 # and the save/load/validate request/response shapes.
 # --------------------------------------------------------------------------------------
 
 SNAPSHOT_FORMAT_VERSION = "1.0.0"
-SNAPSHOT_MODULE = "opal-event"
+SNAPSHOT_MODULE = "opal-bus"
 SNAPSHOT_RESOURCE_SECTIONS = ("profiles", "personas", "rules", "actions")
 
 

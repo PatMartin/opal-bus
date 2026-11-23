@@ -98,7 +98,7 @@ class Executor:
         t = threading.Thread(
             target=self._worker_loop,
             args=(stop_event,),
-            name=f"opal-event-worker-{self._worker_counter}",
+            name=f"opal-bus-worker-{self._worker_counter}",
             daemon=True,
         )
         self._workers.append(t)

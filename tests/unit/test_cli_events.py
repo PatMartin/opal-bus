@@ -1,5 +1,5 @@
-"""`opal event publish` + `opal event history ...`: publishing is separate from the
-stored-event catalog commands; legacy top-level event verbs keep working."""
+"""`opal bus event ...`: the canonical event group mirrors /api/v1/event/ and /api/v1/topic/;
+retired top-level verbs and the `history` alias group are gone."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def api(monkeypatch) -> FakeApi:
 
 
 def test_publish_posts_event(api):
-    result = runner.invoke(cli_main.bus_app, ["publish", "vision.object.detected", "--data-json", '{"n":1}'])
+    result = runner.invoke(cli_main.bus_app, ["event", "publish", "vision.object.detected", "--data-json", '{"n":1}'])
     assert result.exit_code == 0, result.output
     assert api.seen == [("POST", "/api/v1/event/")]
 
@@ -57,36 +57,42 @@ def test_publish_posts_event(api):
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
-        (["history", "list"], ("GET", "/api/v1/event/")),
-        (["history", "show", "evt_1"], ("GET", "/api/v1/event/evt_1")),
-        (["history", "remove", "evt_1"], ("DELETE", "/api/v1/event/evt_1")),
-        (["history", "clear"], ("DELETE", "/api/v1/event/")),
-        (["history", "topics"], ("GET", "/api/v1/topic/")),
+        (["event", "list"], ("GET", "/api/v1/event/")),
+        (["event", "get", "evt_1"], ("GET", "/api/v1/event/evt_1")),
+        (["event", "remove", "evt_1"], ("DELETE", "/api/v1/event/evt_1")),
+        (["event", "clear"], ("DELETE", "/api/v1/event/")),
+        (["event", "topics"], ("GET", "/api/v1/topic/")),
     ],
 )
-def test_history_group_dispatches(api, args, expected):
+def test_event_group_dispatches(api, args, expected):
     result = runner.invoke(cli_main.bus_app, args)
     assert result.exit_code == 0, result.output
     assert api.seen == [expected]
 
 
 @pytest.mark.parametrize(
-    ("args", "expected"),
+    "old_args",
     [
-        (["list"], ("GET", "/api/v1/event/")),
-        (["get", "evt_1"], ("GET", "/api/v1/event/evt_1")),
-        (["delete", "evt_1"], ("DELETE", "/api/v1/event/evt_1")),
-        (["clear"], ("DELETE", "/api/v1/event/")),
-        (["topics"], ("GET", "/api/v1/topic/")),
+        ["publish", "t.t", "--data-json", "{}"],
+        ["list"],
+        ["get", "evt_1"],
+        ["delete", "evt_1"],
+        ["clear"],
+        ["topics"],
+        ["history", "list"],
+        ["history", "show", "evt_1"],
+        ["history", "remove", "evt_1"],
+        ["history", "clear"],
+        ["history", "topics"],
     ],
 )
-def test_legacy_event_verbs_still_work(api, args, expected):
-    result = runner.invoke(cli_main.bus_app, args)
-    assert result.exit_code == 0, result.output
-    assert api.seen == [expected]
+def test_retired_event_spellings_removed(api, old_args):
+    result = runner.invoke(cli_main.bus_app, old_args)
+    assert result.exit_code == 2
+    assert "No such command" in result.output
 
 
 def test_remove_deletes_one_event_not_the_collection(api):
-    result = runner.invoke(cli_main.bus_app, ["history", "remove", "evt_1"])
+    result = runner.invoke(cli_main.bus_app, ["event", "remove", "evt_1"])
     assert result.exit_code == 0
     assert api.seen == [("DELETE", "/api/v1/event/evt_1")]  # item, not collection

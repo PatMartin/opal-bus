@@ -39,7 +39,7 @@ def _assert_no_leaks(service: EventService) -> None:
     assert broker._observer_thread is None or not broker._observer_thread.is_alive()
     assert broker._publisher_thread is None or not broker._publisher_thread.is_alive()
     assert not any(w.is_alive() for w in service.executor._workers)
-    svc_threads = [t.name for t in threading.enumerate() if t.name.startswith("opal-event-") and t.is_alive()]
+    svc_threads = [t.name for t in threading.enumerate() if t.name.startswith("opal-bus-") and t.is_alive()]
     assert svc_threads == [], f"leaked threads: {svc_threads}"
     with pytest.raises(sqlite3.ProgrammingError):
         service.db.get_event("anything")

@@ -153,7 +153,7 @@ export interface Persona {
   description?: string | null;
   voice_id?: string | null;
   enabled: boolean;
-  // Kernel OpalPersonaRead provenance; "local" when authored here (opal-event is standalone).
+  // Kernel OpalPersonaRead provenance; "local" when authored here (opal-bus is standalone).
   origin?: "local" | "owner";
   created_at: string;
   updated_at: string;

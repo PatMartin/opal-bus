@@ -1,5 +1,5 @@
 {
-  "name": "opal-event-spa",
+  "name": "opal-bus-spa",
   "private": true,
   "version": "1.0.0",
   "type": "module",

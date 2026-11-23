@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <h1>Opal Event</h1>
+        <h1>Opal Bus</h1>
         <nav>
           {TABS.map((t) => (
             <button key={t.key} className={t.key === tab ? "active" : ""} onClick={() => setTab(t.key)}>

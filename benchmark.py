@@ -1,4 +1,4 @@
-"""Opt-in event throughput benchmark for opal-event.
+"""Opt-in event throughput benchmark for opal-bus.
 
 Provisions an ISOLATED throwaway service (ephemeral 127.0.0.1 ports, temp SQLite DB), exercises
 publication over REST and raw ZeroMQ at sustained rates, measures each pipeline stage separately,

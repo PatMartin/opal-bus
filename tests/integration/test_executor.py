@@ -889,7 +889,7 @@ class TestConcurrentStop:
         t1.join(timeout=15)
         t2.join(timeout=15)
         assert sorted(results) == ["a", "b"], "a stop() caller did not wait for shutdown to finish"
-        assert not any(t.name.startswith("opal-event-worker") for t in threading.enumerate())
+        assert not any(t.name.startswith("opal-bus-worker") for t in threading.enumerate())
 
     def test_many_simultaneous_stops(self, tmp_path):
         ex = self._make(tmp_path, queue_size=5, max_workers=1)
@@ -948,7 +948,7 @@ class TestConcurrentStop:
         bad = ShellAction(id="bad", type="shell", mode="exec", executable="nonexistent-binary-xyz", args=[], timeout_seconds=5)
         self._submit(ex, bad)
         ex.stop()  # worker error must not stall shutdown
-        assert not any(t.name.startswith("opal-event-worker") for t in threading.enumerate())
+        assert not any(t.name.startswith("opal-bus-worker") for t in threading.enumerate())
 
     def test_submit_rejected_after_completed_shutdown(self, tmp_path):
         ex = self._make(tmp_path, queue_size=5, max_workers=1)

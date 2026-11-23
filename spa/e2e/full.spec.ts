@@ -2,7 +2,7 @@ import { test, expect, Page } from "@playwright/test";
 
 /**
  * Full SPA workflow coverage against a LIVE backend on :8080 + vite dev server.
- * Run: npm run test:e2e   (with `opal-event-svc` and `npm run dev` running)
+ * Run: npm run test:e2e   (with `opal-bus-svc` and `npm run dev` running)
  */
 test.describe.configure({ mode: "serial" });
 

@@ -145,7 +145,7 @@ class TestIncompleteCapture:
         try:
             with pytest.raises(IncompleteCaptureError):
                 communicate_bounded(proc, None, timeout=30, max_output_bytes=65536)
-            assert not [t for t in threading.enumerate() if t.name in ("opal-event-out", "opal-event-err")]
+            assert not [t for t in threading.enumerate() if t.name in ("opal-bus-out", "opal-bus-err")]
         finally:
             self._reap_descendant(pidfile)
 
@@ -185,7 +185,7 @@ class TestIncompleteCapture:
                 communicate_bounded(proc, None, timeout=30, max_output_bytes=65536)
             # bounded cleanup: 5s EOF join x2 + tree kill + read abort + 2s reader join (+ margin)
             assert time.monotonic() - t0 < 25, "cleanup blocked on detached descendant"
-            alive = [t for t in threading.enumerate() if t.name in ("opal-event-out", "opal-event-err")]
+            alive = [t for t in threading.enumerate() if t.name in ("opal-bus-out", "opal-bus-err")]
             assert not alive, f"leaked reader threads: {alive}"
         finally:
             self._reap_descendant(pidfile)

@@ -4,8 +4,8 @@ import type { Profile } from "../types";
 import { JsonField } from "../components/JsonField";
 import { StatusBadge } from "../components/StatusBadge";
 
-// Profiles (v0.1.0, kernel v3): namespaced documents — `shared` plus a `modules` map of
-// module-owned compartments. opal-event's compartment is a closed empty schema, so
+// Profiles (v0.5.0, kernel v3): namespaced documents — `shared` plus a `modules` map of
+// module-owned compartments. opal-bus's compartment is a closed empty schema, so
 // activation is a local selection only; foreign compartments are preserved verbatim.
 export default function ProfilesPage() {
   const [items, setItems] = useState<Profile[]>([]);
@@ -85,7 +85,7 @@ export default function ProfilesPage() {
           <input value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
         <JsonField
-          label="Module compartments (OpalProfileModules JSON; opal-event is empty)"
+          label="Module compartments (OpalProfileModules JSON; opal-bus is empty)"
           value={modulesJson}
           onChange={(text, _p, valid) => {
             setModulesJson(text);

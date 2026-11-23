@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Dev server proxies /api to the opal-event-svc REST server so the SPA can be developed
+// Dev server proxies /api to the opal-bus-svc REST server so the SPA can be developed
 // standalone without CORS configuration on the backend.
 export default defineConfig({
   plugins: [react()],
