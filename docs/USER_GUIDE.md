@@ -213,23 +213,17 @@ Useful URLs:
 - REST API Root: `http://127.0.0.1:8080/`
 - Interactive Swagger UI: `http://127.0.0.1:8080/docs`
 - OpenAPI Specification: `http://127.0.0.1:8080/openapi.json`
-- Liveness Probe: `http://127.0.0.1:8080/api/v1/health/live`
-- Readiness Probe: `http://127.0.0.1:8080/api/v1/health/ready`
 
 ### 2.6 Verifying the installation
 
 In a separate terminal, test the service using the CLI:
 
 ```bash
-# Verify health
-opal bus service health
+# Verify connectivity
+opal bus event topics
 
-# Verify liveness and readiness
-opal bus service health --live
-opal bus service health --ready
-
-# Inspect metrics
-opal bus service health
+# Inspect the service log
+opal bus service log
 
 # Publish a test event
 opal bus event publish test.hello --data-json '{"message": "world"}'
@@ -300,7 +294,7 @@ git pull
 pip install -e ".[dev]"
 opal bus config save --out snapshot_pre_upgrade.json
 sudo systemctl restart opal-bus
-opal bus service health --ready
+opal bus event topics
 ```
 
 ---
@@ -553,7 +547,7 @@ rules:
 
 ## 5. REST API reference
 
-The REST API implements OpenAPI 3.1 as defined in `openapi/opal_bus_v0.5.0.yaml`. All routes reside under
+The REST API implements OpenAPI 3.1 as defined in `openapi/opal_bus_v0.6.0.yaml`. All routes reside under
 `/api/v1`, collection endpoints use trailing slashes, and authentication uses standard bearer tokens:
 
 ```
@@ -873,23 +867,23 @@ curl -s http://127.0.0.1:8080/api/v1/execution/c8b417e9-3891-4cf1-831e-450f38128
 
 ### 5.6 Settings
 
-#### `GET /api/v1/setting/` — Get portable settings
+#### `GET /api/v1/config/setting/` — Get portable settings
 
 Returns the live, portable configuration subset with an `ETag` header.
 
 ```bash
-curl -s -i http://127.0.0.1:8080/api/v1/setting/
+curl -s -i http://127.0.0.1:8080/api/v1/config/setting/
 ```
 
-#### `PUT /api/v1/setting/{key}` — Set one portable setting
+#### `PUT /api/v1/config/setting/{key}` — Set one portable setting
 
 Sets a single dotted-key setting live (`GET`/`DELETE` on the same path read or remove the
 override). Requires `If-Match`.
 
 ```bash
-ETAG=$(curl -sI http://127.0.0.1:8080/api/v1/setting/ | grep -i etag | tr -d '\r\n' | awk '{print $2}')
+ETAG=$(curl -sI http://127.0.0.1:8080/api/v1/config/setting/ | grep -i etag | tr -d '\r\n' | awk '{print $2}')
 
-curl -s -X PUT http://127.0.0.1:8080/api/v1/setting/execution.max_workers \
+curl -s -X PUT http://127.0.0.1:8080/api/v1/config/setting/execution.max_workers \
   -H "If-Match: $ETAG" \
   -H "Content-Type: application/json" \
   -d '{"value": 8}'
@@ -901,7 +895,7 @@ curl -s -X PUT http://127.0.0.1:8080/api/v1/setting/execution.max_workers \
 
 #### `POST /api/v1/config/save` — Capture a configuration snapshot
 
-Writes the persistent portable configuration (setting overrides plus profiles, personas, rules, and
+Writes the persistent portable configuration (setting overrides plus profiles, rules, and
 actions) to the managed snapshot store, or returns it in the body with `destination: "response"`.
 
 ```bash
@@ -932,16 +926,6 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/config/load \
   -H "Content-Type: application/json" \
   -d "{\"snapshot\": $(cat my_snapshot.json)}"
 ```
-
----
-
-### 5.8 Operations & Health
-
-| Method & Path | Purpose | Auth Required |
-|---|---|---|
-| `GET /api/v1/health/` | General health, restart-pending status, and runtime counters under `details.stats` | Yes (if enabled) |
-| `GET /api/v1/health/live` | Liveness probe (process alive; `details` is null) | No |
-| `GET /api/v1/health/ready` | Readiness probe (broker running + database reachable + executor healthy; 503 otherwise) | No |
 
 ---
 
@@ -1168,22 +1152,6 @@ opal
     │   └── activate <profile_id>               Make it the active profile (one at a time)
     │       └── [--if-match <etag>]
     │
-    ├── personas                                Named automation identities
-    │   ├── list                                List personas (bounded catalog)
-    │   │   └── [--enabled | --disabled]        Filter by enabled state
-    │   ├── get <persona_id>                    Get persona by ID
-    │   ├── create                              Register a persona
-    │   │   ├── [--json <json>]                 PersonaCreate JSON body
-    │   │   ├── [--file <path>]                 File path containing JSON
-    │   │   └── [--if-match <etag>]             Revision ETag (auto-fetched if omitted)
-    │   ├── update <persona_id>                 Partially update persona
-    │   │   ├── [--json <json>]                 PersonaUpdate JSON body
-    │   │   ├── [--file <path>]                 File path containing JSON
-    │   │   └── [--if-match <etag>]             Precondition ETag (auto-fetched if omitted)
-    │   ├── delete <persona_id>                 Delete persona by ID
-    │   │   └── [--if-match <etag>]             Precondition ETag (auto-fetched if omitted)
-    │   └── validate <persona_id>               Check registration, enabled state, bindings
-    │
     ├── config                                  Configuration resources
     │   ├── setting                             Service-wide portable settings
     │   │   ├── list                            List portable settings (flat dotted-key map)
@@ -1201,7 +1169,6 @@ opal
     │       └── [--in <path>]
     │
     └── service                                 Manage the local opal-bus-svc process
-        ├── health [--live | --ready]           Health summary, or liveness/readiness probe
         ├── start                               Start (or restart) the managed server
         │   ├── [--config <path>]               YAML config file [env: OPAL_EVENT_CONFIG]
         │   └── [--append]                      Append to log instead of truncating
@@ -1214,11 +1181,9 @@ opal
 ### 7.2 Quick command overview
 
 ```bash
-# Health & operational stats
-opal bus service health
-opal bus service health --live
-opal bus service health --ready
-opal bus service health
+# Connectivity & logs
+opal bus event topics
+opal bus service log --lines 20
 
 # Publishing & viewing events
 opal bus event publish <topic> --data-json '<json>'
@@ -1264,7 +1229,7 @@ The React SPA provides a comprehensive browser-based dashboard.
 
 ### 8.1 Sidebar controls
 
-- **Navigation tabs**: Health, Events, Rules, Actions, Personas, Profiles, Executions, Settings, Snapshots.
+- **Navigation tabs**: Events, Rules, Actions, Profiles, Executions, Settings, Snapshots.
 - **API Token**: Stored in browser `localStorage`. When set, all requests carry `Authorization: ******
 - **Correlation ID Inputs**:
   - `X-Opal-Session-Id`
@@ -1273,12 +1238,6 @@ The React SPA provides a comprehensive browser-based dashboard.
   When entered, these headers are included with every browser-initiated request.
 
 ### 8.2 Pages overview
-
-#### Health tab
-Displays real-time service status, database health, ZeroMQ broker status, and counters:
-`observed_events`, `invalid_events`, `matched_events`, `executions_completed`, `executions_failed`,
-`executions_dropped`, `queue_depth`, and `active_workers`. `invalid_events` counts messages rejected
-by the observer because their frame count or event contents are invalid.
 
 #### Events tab
 - **Live Event History**: Filter stored events by topic, source, and timestamps.
@@ -1546,18 +1505,14 @@ cd spa && npx tsc -b
 | `post_api_v1_actions_id_execute`| `POST /api/v1/action/{id}/execute`| `opal bus actions execute`| Actions tab → Execute modal | None |
 | `get_api_v1_executions` | `GET /api/v1/execution/` | `opal bus executions list`| Executions tab → History | None |
 | `get_api_v1_executions_id`| `GET /api/v1/execution/{id}`| `opal bus executions get` | Executions tab → Details modal | None |
-| `opal_setting_list` | `GET /api/v1/setting/` | `opal bus config setting list` | Settings tab → View settings | ETag |
+| `opal_setting_list` | `GET /api/v1/config/setting/` | `opal bus config setting list` | Settings tab → View settings | ETag |
 | 
-| `opal_setting_get` | `GET /api/v1/setting/{key}` | `opal bus config setting show --name KEY` | Settings tab → Key editor | None |
-| `opal_setting_put` | `PUT /api/v1/setting/{key}` | `opal bus config setting set --name KEY --value JSON` | Settings tab → Key editor | `If-Match` |
-| `opal_setting_delete`| `DELETE /api/v1/setting/{key}` | `opal bus config setting remove --name KEY` | Settings tab → Key editor | `If-Match` |
+| `opal_setting_get` | `GET /api/v1/config/setting/{key}` | `opal bus config setting show --name KEY` | Settings tab → Key editor | None |
+| `opal_setting_put` | `PUT /api/v1/config/setting/{key}` | `opal bus config setting set --name KEY --value JSON` | Settings tab → Key editor | `If-Match` |
+| `opal_setting_delete`| `DELETE /api/v1/config/setting/{key}` | `opal bus config setting remove --name KEY` | Settings tab → Key editor | `If-Match` |
 | `opal_config_save`| `POST /api/v1/config/save` | `opal bus config save` | Snapshots tab → Save | None |
 | `opal_config_validate`| `POST /api/v1/config/validate`| `opal bus config validate`| Snapshots tab → Validate | None |
 | `opal_config_load`| `POST /api/v1/config/load` | `opal bus config load` | Snapshots tab → Load | `If-Match` |
-| `opal_health_get` | `GET /api/v1/health/` | `opal bus service health` | Health tab → Summary | None |
-
-| `opal_health_live_get` | `GET /api/v1/health/live` | `opal bus service health --live` | Health tab → Liveness badge | None |
-| `opal_health_ready_get`| `GET /api/v1/health/ready` | `opal bus service health --ready` | Health tab → Readiness badge | None |
 
 ## 14. Cookbook
 

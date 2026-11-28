@@ -1,9 +1,9 @@
 # Profile Migration
 
 How `opal-bus` participates in the OPAL suite's namespaced profile model, and how
-earlier profile shapes map onto the current kernel v0.5.0 schema.
+earlier profile shapes map onto the current kernel v0.6.0 schema.
 
-## Compartment model (kernel v0.5.0)
+## Compartment model (kernel v0.6.0)
 
 Profiles are shared, version-controllable presets of portable settings. A profile
 record carries three compartment objects:
@@ -20,7 +20,7 @@ that key.
 
 ## Migration map
 
-| Old shape | Kernel v0.5.0 destination | Notes |
+| Old shape | Kernel v0.6.0 destination | Notes |
 |---|---|---|
 | `opal_event` v0.1.0 `modules["opal-event"]` compartment | `modules["opal-bus"]` | Stored records keep the old key verbatim (foreign namespace, preserved on read); new writes go to `opal-bus`. The old key's contents are never auto-migrated — copy them into a `modules["opal-bus"]` document yourself if a future schema adds fields. |
 | v2 flat profile union | `shared` + `modules` compartments (v3.0.0) | Replaced by the namespaced model; the runtime persists records as received and returns them intact. |

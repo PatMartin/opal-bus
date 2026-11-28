@@ -3,10 +3,10 @@
 The `opal bus` command (and its standalone alias `opal-bus`) is the terminal interface to the
 OPAL Bus service (`opal-bus-svc`). It provides command-line control over event publication,
 event and topic inspection, rules and actions catalogs, execution history, live-adjustable portable
-settings, configuration snapshots, service health, and operational diagnostics.
+settings, configuration snapshots, and managed service operations.
 
 The CLI is a thin REST client. **Every command calls the Opal Bus REST API** through the operations
-declared in the authoritative OpenAPI 3.1 specification (`openapi/opal_bus_v0.5.0.yaml`). It never accesses
+declared in the authoritative OpenAPI 3.1 specification (`openapi/opal_bus_v0.6.0.yaml`). It never accesses
 the SQLite database or ZeroMQ sockets directly. The server must therefore be running, either locally or
 on a remote host.
 
@@ -26,7 +26,7 @@ on a remote host.
 10. [`executions`: execution history](#10-executions-execution-history)
 11. [`settings`: portable service settings](#11-settings-portable-service-settings)
 12. [`config save`, `load` & `validate`: configuration snapshots](#12-config-save--load--validate-configuration-snapshots)
-13. [Health, readiness, and metrics](#13-health-readiness-and-metrics)
+13. [Service lifecycle and connectivity](#13-service-lifecycle-and-connectivity)
 14. [Walkthroughs](#14-walkthroughs)
 15. [Scripting and automation](#15-scripting-and-automation)
 16. [Troubleshooting](#16-troubleshooting)
@@ -127,7 +127,7 @@ opal-bus [--api-url URL] [--token TOKEN] [--json] [--timeout SECONDS]
 ```bash
 # Correct: global options placed right after 'event'
 opal bus --json rules list
-opal bus --api-url http://192.168.1.50:8080 --timeout 10 health
+opal bus --api-url http://192.168.1.50:8080 --timeout 10 event topics
 
 # Wrong: global options placed after the command are rejected as unknown options
 opal bus rules list --json
@@ -148,23 +148,22 @@ Export environment variables in your shell so you do not need to specify connect
 ```bash
 export OPAL_EVENT_API_URL=http://192.168.1.50:8080
 export OPAL_EVENT_API_TOKEN=secret-token-123
-opal bus service health                 # connects to 192.168.1.50 with bearer token
+opal bus event topics                    # connects to 192.168.1.50 with bearer token
 
 # Override for a single command:
-OPAL_EVENT_API_URL=http://pi5.local:8080 opal bus service health
+OPAL_EVENT_API_URL=http://pi5.local:8080 opal bus event topics
 
 # Explicit CLI flags override environment variables:
-opal bus --api-url http://127.0.0.1:8080 health
+opal bus --api-url http://127.0.0.1:8080 event topics
 ```
 
 ### Checking the connection
 
-Use the health probes to verify connectivity:
+Any read-only command verifies connectivity; `event topics` is the cheapest:
 
 ```bash
-opal bus service health --live          # verifies the process is answering
-opal bus service health --ready         # verifies broker and database readiness (exit 1 if not ready)
-opal bus service health                 # summary status (status: ok | degraded)
+opal bus event topics                   # verifies the service is answering
+opal bus service log --lines 5          # tails the managed service's log file
 ```
 
 If the service cannot be reached, the CLI prints an error and exits with code `2`:
@@ -179,7 +178,7 @@ Error: cannot reach Opal Bus API: [Errno 111] Connection refused
 
 ### Input payloads (`--json`, `--file`, stdin)
 
-Commands that create or modify rules, actions, settings, profiles, or personas accept structured JSON payloads.
+Commands that create or modify rules, actions, settings, or profiles accept structured JSON payloads.
 These commands support three input methods, checked in this priority order:
 
 1. `--json '<raw JSON text>'`: Inline JSON string.
@@ -204,13 +203,13 @@ If no payload is supplied and stdin is a TTY, the CLI fails immediately with:
 ### Strong ETags and optimistic concurrency
 
 Per the OPAL v1.2 standard, mutating operations (`POST`/`PATCH`/`DELETE /api/v1/rule`, `POST`/`PATCH`/`DELETE /api/v1/action`,
-`POST`/`PATCH`/`DELETE /api/v1/persona`, `PATCH /api/v1/setting/`, and
+`PUT`/`DELETE /api/v1/config/setting/{key}`, and
 `POST /api/v1/config/load`) require an `If-Match` precondition header containing the current strong
 `ETag` revision.
 
 The CLI automates this for you:
 - When `--if-match` is omitted on `rules create`, `rules update`, `rules delete`, `actions create`,
-  `actions update`, `actions delete`, `personas create`, `personas update`, `personas delete`,
+  `actions update`, `actions delete`,
   `config setting set`, `config setting remove`, or `config load`, **the CLI
   automatically fetches the resource's current ETag** via a `GET` request immediately before sending the mutation.
 - You can provide an explicit `--if-match` if you want strict optimistic concurrency control:
@@ -260,7 +259,7 @@ In table view:
 - Lists and dictionaries display as compact JSON.
 - An empty result set outputs `(none)`.
 
-Single-resource queries (`get`, `service health`, `event publish`, `rules test`, `actions execute`, etc.)
+Single-resource queries (`get`, `event publish`, `rules test`, `actions execute`, etc.)
 display formatted, indented JSON.
 
 Passing `--json` forces all commands (including table-formatted lists) to output raw, pretty-printed
@@ -403,25 +402,7 @@ opal
     │   └── activate <profile_id>               Select it as the active profile (one at a time)
     │       └── [--if-match <etag>]
     │
-    ├── personas                                Named automation identities
-    │   ├── list                                List personas (bounded catalog)
-    │   │   └── [--enabled | --disabled]        Filter by enabled state
-    │   ├── get <persona_id>                    Get persona by ID
-    │   ├── create                              Register a persona
-    │   │   ├── [--json <json>]                 PersonaCreate JSON body
-    │   │   ├── [--file <path>]                 File path containing JSON
-    │   │   └── [--if-match <etag>]             Revision ETag (auto-fetched if omitted)
-    │   ├── update <persona_id>                 Partially update persona
-    │   │   ├── [--json <json>]                 PersonaUpdate JSON body
-    │   │   ├── [--file <path>]                 File path containing JSON
-    │   │   └── [--if-match <etag>]             Precondition ETag (auto-fetched if omitted)
-    │   ├── delete <persona_id>                 Delete persona by ID
-    │   │   └── [--if-match <etag>]             Precondition ETag (auto-fetched if omitted)
-    │   └── validate <persona_id>               Check registration, enabled state, bindings
-    │
-
     └── service                                 Manage the local opal-bus-svc process
-        ├── health [--live | --ready]           Health summary, or liveness/readiness probe
         ├── start                               Start (or restart) the managed server
         │   ├── [--config <path>]               YAML config file [env: OPAL_EVENT_CONFIG]
         │   └── [--append]                      Append to log instead of truncating
@@ -1165,7 +1146,7 @@ opal bus config setting remove --name execution.queue_size
 ## 12. `config save` / `load` / `validate`: configuration snapshots
 
 Configuration snapshots are portable `OpalConfigSnapshot` envelopes containing all rules, actions,
-personas, profiles, and portable setting overrides. Sensitive local configuration (secrets, database
+profiles, and portable setting overrides. Sensitive local configuration (secrets, database
 paths, network bindings) is excluded, making snapshots safe to commit to version control or migrate
 across environments.
 
@@ -1194,7 +1175,7 @@ Snapshot envelope format:
   "module": "opal-bus",
   "created_at": "2026-01-01T00:00:00Z",
   "settings": { "execution.max_workers": 8 },
-  "resources": { "profiles": [], "personas": [], "rules": [], "actions": [] }
+  "resources": { "profiles": [], "rules": [], "actions": [] }
 }
 ```
 
@@ -1259,103 +1240,45 @@ Output:
 
 ---
 
-## 13. Health, readiness, and metrics
+## 13. Service lifecycle and connectivity
 
-OPAL Bus provides standard endpoints for container orchestration, monitoring, and debugging.
+The `service` group manages the local `opal-bus-svc` process; `event topics` is the cheapest
+read-only command for connectivity checks.
 
-### `service health`
+> **v0.6.0 note:** the `/api/v1/health/*` endpoints and `service health` were retired by the
+> kernel. Readiness is no longer an HTTP concept — publication admission is still gated
+> internally (a degraded service refuses `POST /api/v1/event/` with `503`). For scripts, poll
+> `opal bus event topics` (or any `GET`) instead of `service health --ready`.
 
-Returns overall system health:
-
-```bash
-opal bus service health
-```
-
-Output:
-```json
-{
-  "name": "opal-bus-svc",
-  "version": "0.5.0",
-  "api_version": "v1",
-  "status": "ok",
-  "live": true,
-  "ready": true,
-  "details": {
-    "broker_running": true,
-    "database_ready": true,
-    "executor_healthy": true,
-    "stats": { "observed_events": 1420, "executions_completed": 348 }
-  },
-  "active_profile_id": null,
-  "checked_at": "2026-01-01T00:00:00Z",
-  "uptime_seconds": 61.2,
-  "pending_restart": false,
-  "pending_restart_fields": []
-}
-```
-
-- `status`: `"ok"`, `"degraded"`, or `"error"`.
-- `details.broker_running`: Indicates the ZeroMQ XSUB/XPUB proxy is healthy.
-- `details.database_ready`: Indicates SQLite WAL connection is functional.
-- `details.stats`: Runtime metrics (see below).
-- `pending_restart`: `true` if changes were made to restart-only YAML settings on disk; `pending_restart_fields` lists the divergent dotted paths.
-
-#### `service health --live` (Liveness Probe)
-
-Fast liveness check intended for Kubernetes or systemd (`GET /api/v1/health/live`). It only confirms
-the process is answering HTTP requests. Requires no authentication.
+### `service start` / `service stop`
 
 ```bash
-opal bus service health --live
+opal bus service start        # start (or restart) the managed server
+opal bus service stop         # stop it (not an error when already stopped)
 ```
 
-Output:
-```json
-{
-  "status": "ok",
-  "details": null
-}
-```
+`service start` works cold or as a restart and accepts `--config <path>` (or
+`$OPAL_EVENT_CONFIG`) plus `--append` to keep the existing log.
 
-#### `service health --ready` (Readiness Probe)
-
-Readiness probe intended for load balancers (`GET /api/v1/health/ready`). Checks that the ZeroMQ
-broker is running and the database is reachable. Requires no authentication. When either check
-fails the server returns `503` and the command exits with status `1`, so it can be used directly in
-scripts (e.g. `until opal bus service health --ready; do sleep 1; done`).
+### `service log` / `service view`
 
 ```bash
-opal bus service health --ready
+opal bus service log --lines 20    # tail the service log (default: last 10 lines)
+opal bus service view              # alias of `service log -n 100`
+opal bus log --follow              # follow the log live (top-level convenience command)
 ```
 
-Output:
-```json
-{
-  "status": "ok",
-  "details": {
-    "broker": "ok",
-    "database": "ok"
-  }
-}
+### Connectivity check
+
+```bash
+opal bus event topics              # 200 + topic list when the service answers
 ```
 
-`--live` and `--ready` are mutually exclusive.
+Exit status is `0` on success, `2` when the API is unreachable — so it composes in scripts:
 
-### Runtime metrics (`details.stats`)
-
-`opal bus service health` embeds the operational counters under `details.stats` (the old
-`GET /api/v1/stats/` surface is retired):
-
-- `observed_events`: Total events received by the internal observer.
-- `invalid_events`: Events rejected by the internal observer as invalid.
-- `matched_events`: Events that matched at least one enabled rule.
-- `executions_completed`: Completed actions with successful outcomes.
-- `executions_failed`: Actions that returned errors or non-zero status.
-- `executions_dropped`: Actions dropped due to queue overflow.
-- `queue_depth`: Number of actions currently waiting in the executor queue.
-- `active_workers`: Number of worker threads currently executing an action.
-- `rejected_publications`: Publications rejected because the publisher queue was full.
-- `fanout_dropped`: REST admissions whose best-effort ZeroMQ fan-out was lost to saturation (the admission itself succeeded).
+```bash
+until opal bus event topics >/dev/null 2>&1; do sleep 1; done
+```
 
 ---
 
@@ -1367,8 +1290,8 @@ This walkthrough registers an action, creates a rule, tests the rule logic in dr
 an execution via event publication, inspects the result, and cleans up.
 
 ```bash
-# 1. Verify service health
-opal bus service health
+# 1. Verify connectivity
+opal bus event topics
 
 # 2. Create a shell action
 opal bus actions create --json '{
@@ -1467,8 +1390,8 @@ opal bus --json rules list | jq -r '.[].id'
 # List IDs of all failed executions in the last hour
 opal bus --json executions list --status failed | jq -r '.[].id'
 
-# Count observed events
-opal bus --json service health | jq .details.stats.observed_events
+# List observed topics
+opal bus --json event topics
 
 # Find all actions referenced by enabled rules
 opal bus --json rules list | jq -r '.[] | select(.enabled) | .actions[]' | sort -u
@@ -1488,8 +1411,8 @@ opal bus config validate --in config/snapshot.json
 echo "Deploying to production..."
 opal bus --api-url http://prod-bus.local:8080 config load --in config/snapshot.json
 
-echo "Checking health..."
-opal bus --api-url http://prod-bus.local:8080 service health --ready
+echo "Checking connectivity..."
+opal bus --api-url http://prod-bus.local:8080 event topics
 echo "Deployment successful!"
 ```
 
@@ -1527,7 +1450,7 @@ done
 ## 17. Appendix: CLI ↔ REST mapping
 
 All REST endpoints reside under `/api/v1`. Collection endpoints use trailing slashes. All OpenAPI
-operations declared in `openapi/opal_bus_v0.5.0.yaml` (including `openapi/shared/opal_kernel.yaml`) are
+operations declared in `openapi/opal_bus_v0.6.0.yaml` (including `openapi/shared/opal_kernel.yaml`) are
 mapped below:
 
 | CLI command | HTTP method | API endpoint | If-Match / ETag |
@@ -1552,10 +1475,10 @@ mapped below:
 | `opal bus actions execute` | `POST` | `/api/v1/action/{action_id}/execute` | None |
 | `opal bus executions list` | `GET` | `/api/v1/execution/` | None |
 | `opal bus executions get` | `GET` | `/api/v1/execution/{execution_id}` | None |
-| `opal bus config setting list` | `GET` | `/api/v1/setting/` | Response carries strong `ETag` |
-| `opal bus config setting show` | `GET` | `/api/v1/setting/{key}` | None |
-| `opal bus config setting set` | `PUT` | `/api/v1/setting/{key}` | Required (`If-Match`; auto-fetched) |
-| `opal bus config setting remove` | `DELETE` | `/api/v1/setting/{key}` | Required (`If-Match`; auto-fetched) |
+| `opal bus config setting list` | `GET` | `/api/v1/config/setting/` | Response carries strong `ETag` |
+| `opal bus config setting show` | `GET` | `/api/v1/config/setting/{key}` | None |
+| `opal bus config setting set` | `PUT` | `/api/v1/config/setting/{key}` | Required (`If-Match`; auto-fetched) |
+| `opal bus config setting remove` | `DELETE` | `/api/v1/config/setting/{key}` | Required (`If-Match`; auto-fetched) |
 | `opal bus config save` | `POST` | `/api/v1/config/save` | Response carries captured revision `ETag` |
 | `opal bus config load` | `POST` | `/api/v1/config/load` | Required (`If-Match`; auto-fetched) |
 | `opal bus config validate` | `POST` | `/api/v1/config/validate` | None |
@@ -1565,15 +1488,6 @@ mapped below:
 | `opal bus profile update` | `PATCH` | `/api/v1/profile/{profile_id}` | Required (`If-Match`; auto-fetched) |
 | `opal bus profile remove` | `DELETE` | `/api/v1/profile/{profile_id}` | Required (`If-Match`; auto-fetched) |
 | `opal bus profile activate` | `POST` | `/api/v1/profile/{profile_id}/activate` | Required (`If-Match`; auto-fetched) |
-| `opal bus service health` | `GET` | `/api/v1/health/` | None |
-| `opal bus personas list` | `GET` | `/api/v1/persona/` | Response carries strong `ETag` |
-| `opal bus personas create` | `POST` | `/api/v1/persona/` | Required (`If-Match`; auto-fetched) |
-| `opal bus personas get` | `GET` | `/api/v1/persona/{persona_id}` | Response carries strong `ETag` |
-| `opal bus personas update` | `PATCH` | `/api/v1/persona/{persona_id}` | Required (`If-Match`; auto-fetched) |
-| `opal bus personas delete` | `DELETE` | `/api/v1/persona/{persona_id}` | Required (`If-Match`; auto-fetched) |
-| `opal bus personas validate` | `POST` | `/api/v1/persona/{persona_id}/validate` | None |
-| `opal bus service health --live` | `GET` | `/api/v1/health/live` | None (no auth required) |
-| `opal bus service health --ready` | `GET` | `/api/v1/health/ready` | None (no auth required) |
 | `opal bus service start` | `POST` | `/api/v1/service/start` | None |
 | `opal bus service stop` | `POST` | `/api/v1/service/stop` | None |
 | `opal bus service log` | `GET` | `/api/v1/service/log` | None |

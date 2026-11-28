@@ -21,7 +21,7 @@ opal bus service start
 
 ```bash
 # Terminal 2 — prove it's alive before anything else
-opal bus service health --ready
+opal bus event topics
 ```
 
 > **Ports assumed below:** Event `8080`, Listen `8000`, Say `8001`, Look `8002`,
@@ -162,8 +162,7 @@ opal
 │   ├── executions              list | get
 │   ├── config                  save | load | validate | setting list | show | set | remove
 │   ├── profile                 list | add | show | update | remove | activate
-│   ├── personas                list | create | get | update | delete | validate
-│   ├── service                 health [--live|--ready] | start | stop | log | view
+│   ├── service                 start | stop | log | view
 │   ├── log [--lines N] [--follow/--no-follow]
 │   └── tree [--ascii]
 │
@@ -212,10 +211,10 @@ fire → audit → tune → snapshot → stop. Each step needs only `opal-bus` i
 opal bus service start
 ```
 
-**2. Gate on real readiness** — `--ready` checks broker *and* database, exiting non-zero until both are up; perfect for scripts.
+**2. Gate on connectivity** — `event topics` exits non-zero until the service answers its REST surface; perfect for scripts.
 
 ```bash
-opal bus service health --ready
+opal bus event topics
 ```
 
 **3. Publish your first event** — `202 Accepted` means validated and handed to the bus.
@@ -322,17 +321,18 @@ opal bus profile add --name "Night" --description "Small queue, short timeouts" 
 opal bus profile activate 1
 ```
 
-**20. Register an automation identity** — personas attribute work to a consistent character (and can bind an OPAL Say `voice_id` for spoken output).
+**20. Register an automation identity** — personas attribute work to a consistent character (and can bind an OPAL Say `voice_id` for spoken output). Persona records live on OPAL Say; the bus carries the name as a plain string.
 
 ```bash
-opal bus personas create --json '{"persona_id":"nightwatch","name":"Night Watch","enabled":true}'
-opal bus personas validate nightwatch
+opal say persona add --json '{"persona_id":"nightwatch","name":"Night Watch","enabled":true}'
+opal say persona validate nightwatch
 ```
 
-**21. Ask the counters** — `observed_events`, `matched_events`, `invalid_events`, and friends.
+**21. Prove the publish round-trip** — publish a marker and confirm it lands in history; that's the observable liveness signal.
 
 ```bash
-opal bus service health
+opal bus event publish ops.ping --data-json '{"at":"now"}'
+opal bus event list --topic ops.ping
 ```
 
 **22. Tail the entire bus** — the single most useful debugging trick: subscribe to everything.
@@ -496,7 +496,7 @@ opal-device backup export > backup-device.json
 **16. Fleet health gate** — chain readiness probes; only publish `suite.online` when every service answers. Drop this in a boot script.
 
 ```bash
-opal bus service health --ready && opal say info ready && opal look info ready && opal think info ready && opal bus event publish suite.online --data-json '{"at":"boot"}'
+opal bus event topics && opal say info ready && opal look info ready && opal think info ready && opal bus event publish suite.online --data-json '{"at":"boot"}'
 ```
 
 **17. Quiet hours, event-driven** — a scheduled `house.quiet.start` event flips Say to its hushed profile and disables the noisy rule; `house.quiet.end` puts everything back. The bus manages itself.
@@ -515,11 +515,11 @@ opal bus --opal-session-id demo-ses-1 --opal-transaction-id txn-42 event publish
 opal bus executions list --event-id <id>
 ```
 
-**19. A persona speaks for the bus** — a persona is a named automation identity that can bind an OPAL Say `voice_id`, so attributed work sounds like one consistent character. Register `herald` on Event's side, then let Say resolve the same name.
+**19. A persona speaks for the bus** — a persona is a named automation identity that can bind an OPAL Say `voice_id`, so attributed work sounds like one consistent character. Register `herald` on Say's side, then let Say resolve the same name.
 
 ```bash
-opal bus personas create --json '{"persona_id":"herald","name":"Herald","enabled":true,"voice_id":"en-us-amy-low","description":"Bus announcer"}'
-opal bus personas validate herald
+opal say persona add --json '{"persona_id":"herald","name":"Herald","enabled":true,"voice_id":"en-us-amy-low","description":"Bus announcer"}'
+opal say persona validate herald
 opal say generate "This is Herald, reporting from the event bus." --persona herald --play
 ```
 
@@ -542,8 +542,7 @@ opal bus executions list --rule-id announce_intents
 | Actions | `actions list/create/get/update/delete/execute` |
 | Executions | `executions list/get` |
 | Settings | `config setting list/show/set/remove` |
-| Profiles / personas | `profile …`, `personas …` |
+| Profiles | `profile …` |
 | Config snapshots | `config save/validate/load` |
-| Health / metrics | `service health [--live\|--ready]` |
 | Service | `service start/stop/log/view`, `log`, `tree` |
 | The wire | PUB → `:5555`, SUB ← `:5556` (topic frame + JSON frame) |
