@@ -14,10 +14,9 @@
 #   1. CLI Discovery & Help Commands
 #      - opal-bus --help
 #      - Subcommand help: event, rules, actions, executions, config
-#   2. Service Health, Readiness & Diagnostics
-#      - opal-bus service health
-#      - opal-bus service health --live (unauthenticated liveness probe)
-#      - opal-bus service health --ready (unauthenticated readiness probe)
+#   2. Service Liveness & Diagnostics
+#      - opal-bus event topics (cheap connectivity/readiness check)
+#      - opal-bus service log
 #      - opal-bus tree --ascii
 #   3. Portable Service Settings
 #      - opal-bus config setting list & opal-bus --json config setting list
@@ -358,7 +357,7 @@ SERVER_PID=$!
 
 READY=0
 for _ in {1..40}; do
-    if opal-bus service health --ready >/dev/null 2>&1; then
+    if opal-bus event topics >/dev/null 2>&1; then
         READY=1
         break
     fi
@@ -385,12 +384,10 @@ assert_contains "Portable, live-adjustable service settings" "Config subcommand 
 assert_contains "Stored events" "Event subcommand help" opal-bus event --help
 
 echo ""
-echo "--- 2. Service Health, Readiness & Diagnostics ---"
-assert_contains "status" "Health summary check" opal-bus service health
-assert_contains "ok" "Liveness probe (service health --live)" opal-bus service health --live
-assert_contains "ok" "Readiness probe (service health --ready)" opal-bus service health --ready
-assert_contains "observed_events" "Stats summary" opal-bus service health
-assert_json "Health formatted as JSON" opal-bus --json service health
+echo "--- 2. Service Liveness & Diagnostics ---"
+assert_success "Topic discovery (connectivity check)" opal-bus event topics
+assert_json "Topics formatted as JSON" opal-bus --json event topics
+assert_success "Service log tail" opal-bus service log --lines 5
 assert_contains "publish" "Command tree renders (ASCII)" opal-bus tree --ascii
 
 echo ""
@@ -557,9 +554,9 @@ assert_success "Delete action after rule removal" opal-bus actions delete cli_sh
 
 echo ""
 echo "--- 11. Global Options & Correlation Context Headers ---"
-assert_json "Global --json flag output" opal-bus --json service health
-assert_success "Global --timeout option" opal-bus --timeout 15.0 service health
-assert_success "Global correlation headers (session, transaction, causation)" opal-bus --opal-session-id "sess-123" --opal-transaction-id "tx-456" --opal-causation-id "cause-789" service health
+assert_json "Global --json flag output" opal-bus --json event topics
+assert_success "Global --timeout option" opal-bus --timeout 15.0 event topics
+assert_success "Global correlation headers (session, transaction, causation)" opal-bus --opal-session-id "sess-123" --opal-transaction-id "tx-456" --opal-causation-id "cause-789" event topics
 
 echo ""
 echo "--- 12. Error Handling & Exit Codes ---"
@@ -569,7 +566,7 @@ assert_exit_code 1 "HTTP 404 for nonexistent action" opal-bus actions get nonexi
 assert_exit_code 1 "HTTP 422 for malformed rule payload" opal-bus rules create --json '{"id": "bad", "actions": "not-a-list"}'
 assert_exit_code 2 "Exit 2 for invalid CLI option" opal-bus --invalid-flag-xyz
 assert_exit_code 2 "Exit 2 for unknown subcommand" opal-bus nonexistent-subcommand-xyz
-assert_exit_code 2 "Exit 2 when API service is unreachable" opal-bus --api-url "http://127.0.0.1:1" --timeout 0.1 service health
+assert_exit_code 2 "Exit 2 when API service is unreachable" opal-bus --api-url "http://127.0.0.1:1" --timeout 0.1 event topics
 
 # ------------------------------------------------------------------------------
 # 5. Summary and Results

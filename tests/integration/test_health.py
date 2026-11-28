@@ -1,4 +1,10 @@
-"""Health/readiness reporting: executor liveness and rejected config reloads."""
+"""Readiness gating internals: executor liveness, rejected config reloads, publish refusal.
+
+The kernel v0.6.0 contract retires the ``GET /api/v1/health/*`` surface entirely — readiness is no
+longer an HTTP concept. ``service.is_ready()`` remains the internal gate that ``POST /api/v1/event/``
+consults before admitting an event; these tests exercise that gate directly plus the publish
+consistency the health probes used to assert.
+"""
 
 from __future__ import annotations
 
@@ -16,27 +22,22 @@ def _wait_until(predicate, timeout=3.0, interval=0.02):
     return predicate()
 
 
-class TestHealthReporting:
-    def test_healthy_service(self, app_client):
-        health = app_client.get("/api/v1/health/")
-        assert health.status_code == 200
-        assert health.json()["status"] == "ok"
-        ready = app_client.get("/api/v1/health/ready")
-        assert ready.status_code == 200
-        assert ready.json()["details"]["executor"] == "ok"
+class TestReadinessGate:
+    def test_healthy_service_is_ready(self, app_client):
+        service = app_client.app.state.service
+        assert service.is_ready()
+        assert service.is_database_ready()
 
-    def test_dead_worker_degrades_health_and_fails_readiness(self, app_client):
+    def test_dead_worker_fails_readiness(self, app_client):
         service = app_client.app.state.service
         worker = service.executor._workers[0]
         service.executor._worker_events[worker].set()  # ask that one worker to exit
         assert _wait_until(lambda: not worker.is_alive())
         assert service.executor.healthy is False
+        assert service.is_ready() is False
 
-        assert app_client.get("/api/v1/health/").json()["status"] == "degraded"
-        assert app_client.get("/api/v1/health/ready").status_code == 503
-
-    def test_rejected_reload_degrades_health_but_readiness_survives(self, app_client):
-        """A rejected config edit must degrade health but NOT readiness — last-good still runs."""
+    def test_rejected_reload_keeps_readiness(self, app_client):
+        """A rejected config edit sets reload_failed but readiness survives — last-good still runs."""
         service = app_client.app.state.service
         config_path = service.config.path
         original = config_path.read_text(encoding="utf-8")
@@ -44,9 +45,7 @@ class TestHealthReporting:
         config_path.write_text("bogus: [unclosed\n", encoding="utf-8")
         assert service.config.reload_from_disk() is False
         assert service.config.reload_failed is True
-
-        assert app_client.get("/api/v1/health/").json()["status"] == "degraded"
-        assert app_client.get("/api/v1/health/ready").status_code == 200  # last-good operational
+        assert service.is_ready()  # last-good configuration remains operational
 
         # Recovery: a subsequent valid reload clears the failure indication.
         recovered = original.replace("queue_size: 10", "queue_size: 8")
@@ -54,35 +53,37 @@ class TestHealthReporting:
         config_path.write_text(recovered, encoding="utf-8")
         assert service.config.reload_from_disk() is True
         assert service.config.reload_failed is False
-        assert app_client.get("/api/v1/health/").json()["status"] == "ok"
 
-    def test_database_failure_degrades_and_fails_readiness(self, app_client):
+    def test_database_failure_fails_readiness(self, app_client):
         service = app_client.app.state.service
         service.db.close()
-        assert app_client.get("/api/v1/health/").json()["status"] == "degraded"
-        assert app_client.get("/api/v1/health/ready").status_code == 503
+        assert service.is_database_ready() is False
+        assert service.is_ready() is False
 
-    def test_broker_failure_degrades_and_fails_readiness(self, app_client, monkeypatch):
+    def test_broker_failure_fails_readiness(self, app_client, monkeypatch):
         monkeypatch.setattr(Broker, "running", property(lambda self: False))
-        assert app_client.get("/api/v1/health/").json()["status"] == "degraded"
-        assert app_client.get("/api/v1/health/ready").status_code == 503
+        assert service_ready(app_client) is False
+
+
+def service_ready(app_client) -> bool:
+    return app_client.app.state.service.is_ready()
 
 
 class TestPublishReadinessConsistency:
-    """POST /api/v1/event/ and GET /api/v1/health/ready share one authoritative check:
-    whatever makes readiness 503 must also refuse publication with 503."""
+    """POST /api/v1/event/ and service.is_ready() share one authoritative check: whatever makes
+    the gate fail must also refuse publication with 503."""
 
     @staticmethod
     def _publish(app_client):
         return app_client.post("/api/v1/event/", json={"topic": "test.probe", "data": {}})
 
-    def test_healthy_service_accepts_and_reports_ready(self, app_client):
-        assert app_client.get("/api/v1/health/ready").status_code == 200
+    def test_healthy_service_accepts_and_is_ready(self, app_client):
+        assert app_client.app.state.service.is_ready()
         assert self._publish(app_client).status_code == 202
 
     def test_broker_failure_blocks_publication_and_readiness(self, app_client, monkeypatch):
         monkeypatch.setattr(Broker, "running", property(lambda self: False))
-        assert app_client.get("/api/v1/health/ready").status_code == 503
+        assert service_ready(app_client) is False
         assert self._publish(app_client).status_code == 503
 
     def test_dead_worker_blocks_publication_and_readiness(self, app_client):
@@ -90,12 +91,12 @@ class TestPublishReadinessConsistency:
         worker = service.executor._workers[0]
         service.executor._worker_events[worker].set()
         assert _wait_until(lambda: not worker.is_alive())
-        assert app_client.get("/api/v1/health/ready").status_code == 503
+        assert service_ready(app_client) is False
         assert self._publish(app_client).status_code == 503
 
     def test_database_failure_blocks_publication_and_readiness(self, app_client):
         app_client.app.state.service.db.close()
-        assert app_client.get("/api/v1/health/ready").status_code == 503
+        assert service_ready(app_client) is False
         assert self._publish(app_client).status_code == 503
 
 

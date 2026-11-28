@@ -1,5 +1,7 @@
 """Lightweight tests for benchmark.py scenario isolation and accounting — no real service.
-A fake httpx client + fake ZMQ publisher exercise configure_rules and run_scenario offline."""
+A fake httpx client + fake ZMQ publisher exercise configure_rules and run_scenario offline.
+Drain/execution waits are driven by GET /api/v1/event/{id} + /api/v1/execution/?event_id=
+visibility (kernel 0.6.0 retires the /health stats counters the old tests polled)."""
 
 from __future__ import annotations
 
@@ -18,26 +20,30 @@ class _Resp:
 
 
 class FakeClient:
-    def __init__(self, rules=None, stats_seq=None, publish_statuses=None, delete_status=204):
+    """Events become visible when their id is in ``visible_events``; executions resolve via
+    ``executions`` mapping event_id -> record (or list)."""
+
+    def __init__(self, rules=None, publish_statuses=None, delete_status=204, visible_events=None, executions=None):
         self._rules = list(rules or [])
-        self._stats_seq = iter(stats_seq or [])
         self._publish_statuses = list(publish_statuses or [])
         self._delete_status = delete_status
+        self.visible_events = set(visible_events or [])
+        self.executions = dict(executions or {})
         self.deleted = []
         self.created = []
 
-    def _stats(self):
-        try:
-            return next(self._stats_seq)
-        except StopIteration:
-            return self._last_stats
-
-    def get(self, url, timeout=None, **kw):
+    def get(self, url, timeout=None, params=None, **kw):
         if url.endswith("/api/v1/rule/"):
             return _Resp(200, self._rules, {"etag": '"r1"'})
-        if url.endswith("/api/v1/health/"):
-            self._last_stats = self._stats()
-            return _Resp(200, {"details": {"stats": self._last_stats}})
+        if "/api/v1/event/" in url and not url.endswith("/api/v1/event/"):
+            eid = url.rsplit("/", 1)[1]
+            if eid in self.visible_events:
+                return _Resp(200, {"id": eid, "topic": "bench.throughput"})
+            return _Resp(404, {"error": {"code": "not_found"}})
+        if url.endswith("/api/v1/execution/"):
+            eid = (params or {}).get("event_id")
+            rec = self.executions.get(eid)
+            return _Resp(200, [rec] if rec else [])
         return _Resp(200, {}, {"etag": '"r1"'})
 
     def post(self, url, json=None, timeout=None, **kw):
@@ -45,9 +51,10 @@ class FakeClient:
             self.created.append(json["id"])
             self._rules.append({"id": json["id"]})
             return _Resp(201)
-        if self._publish_statuses:
-            return _Resp(self._publish_statuses.pop(0))
-        return _Resp(202)
+        if url.endswith("/api/v1/event/"):
+            status = self._publish_statuses.pop(0) if self._publish_statuses else 202
+            return _Resp(status, {"id": (json or {}).get("id") or "auto-id"})
+        return _Resp(202, {})
 
     def delete(self, url, headers=None, timeout=None, **kw):
         rid = url.rsplit("/", 1)[1]
@@ -55,6 +62,25 @@ class FakeClient:
         if self._delete_status == 204:
             self._rules = [r for r in self._rules if r["id"] != rid]
         return _Resp(self._delete_status)
+
+
+class VisibleMarkerClient(FakeClient):
+    """Any event-detail GET marks the queried id visible (the benchmark only ever polls the
+    marker event), and any execution lookup returns a record in ``exec_status`` for the
+    requested event_id. Works for both REST and ZMQ modes."""
+
+    def __init__(self, *a, exec_status="completed", **kw):
+        super().__init__(*a, **kw)
+        self._exec_status = exec_status
+
+    def get(self, url, timeout=None, params=None, **kw):
+        if "/api/v1/event/" in url and not url.endswith("/api/v1/event/"):
+            self.visible_events.add(url.rsplit("/", 1)[1])
+        if url.endswith("/api/v1/execution/") and self._exec_status:
+            eid = (params or {}).get("event_id")
+            if eid:
+                self.executions.setdefault(eid, {"id": "ex1", "event_id": eid, "status": self._exec_status})
+        return super().get(url, timeout=timeout, params=params, **kw)
 
 
 class FakePub:
@@ -68,23 +94,6 @@ class FakePub:
 
             raise zmq.ZMQError("send failed")
         self.sent += 1
-
-
-BASE_STATS = {
-    "observed_events": 0,
-    "invalid_events": 0,
-    "matched_events": 0,
-    "executions_completed": 0,
-    "executions_failed": 0,
-    "executions_dropped": 0,
-    "queue_depth": 0,
-    "active_workers": 0,
-    "rejected_publications": 0,
-}
-
-
-def _stats(**kw):
-    return {**BASE_STATS, **kw}
 
 
 class TestConfigureRulesIsolation:
@@ -103,32 +112,24 @@ class TestConfigureRulesIsolation:
 
 class TestRunScenarioAccounting:
     def test_counts_and_status_ok(self):
-        # 600/min x 1s = 10 sends; stats sequence: before, drain-hit, exec progression
-        seq = [
-            _stats(),  # before
-            _stats(observed_events=10, matched_events=10, executions_completed=10),  # drain+exec done
-            _stats(observed_events=10, matched_events=10, executions_completed=10),
-        ]
-        client = FakeClient(stats_seq=seq)
+        client = VisibleMarkerClient()
         row = benchmark.run_scenario(client, FakePub(), "http://x", "t", mode="zmq", rate_per_min=600, duration_s=1, rule_count=1)
         assert row["sent"] == 10 and row["failed"] == 0
-        assert row["observed"] == 600 and row["matched"] == 600 and row["exec_done"] == 600
-        assert row["status"] == "ok" and row["drain_s"] == 0.0
+        assert row["status"] == "ok"
+        assert row["drain_s"] == 0.0 and row["exec_s"] == 0.0
 
     def test_failed_rest_publishes_counted(self, monkeypatch):
-        monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)  # stats never reach target
-        client = FakeClient(
-            stats_seq=[_stats() for _ in range(3)],
-            publish_statuses=[202, 500, 202, 500, 202],
-        )
+        monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)
+        # last publish fails -> marker never sent -> drain fails immediately
+        client = FakeClient(publish_statuses=[202, 500, 202, 500, 500])
         row = benchmark.run_scenario(
             client, FakePub(), "http://x", "t", mode="rest", rate_per_min=300, duration_s=1, rule_count=1
         )
-        assert row["sent"] == 3 and row["failed"] == 2
+        assert row["sent"] == 2 and row["failed"] == 3 and row["status"] == "incomplete"
 
     def test_drain_timeout_reports_incomplete(self, monkeypatch):
         monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)
-        client = FakeClient(stats_seq=[_stats()])  # observed never catches up
+        client = FakeClient()  # marker never becomes visible
         row = benchmark.run_scenario(client, FakePub(), "http://x", "t", mode="zmq", rate_per_min=600, duration_s=1, rule_count=1)
         assert row["status"] == "incomplete"
         assert row["drain_s"] == f">{0.3}"
@@ -142,8 +143,6 @@ class TestRunScenarioAccounting:
 
     def test_leftover_rules_detected(self):
         """A delete reporting success but leaving the rule behind must fail configuration."""
-        client = FakeClient(rules=[{"id": "bench_rule_ghost_0"}])
-        client._rules.append({"id": "bench_rule_ghost_0"})  # duplicate simulates undeletable residue
 
         class Undeletable(FakeClient):
             def delete(self, url, headers=None, timeout=None, **kw):
@@ -157,7 +156,7 @@ class TestRunScenarioAccounting:
 
     def test_failed_rest_publishes_mark_incomplete(self, monkeypatch):
         monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)
-        client = FakeClient(stats_seq=[_stats()], publish_statuses=[500, 500])
+        client = FakeClient(publish_statuses=[500, 500])
         row = benchmark.run_scenario(
             client, FakePub(), "http://x", "t", mode="rest", rate_per_min=120, duration_s=1, rule_count=1
         )
@@ -165,19 +164,20 @@ class TestRunScenarioAccounting:
 
     def test_unobserved_zmq_events_mark_incomplete(self, monkeypatch):
         monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)
-        # stats show sent events never reached the observer (e.g. PUB slow-joiner drop)
-        client = FakeClient(stats_seq=[_stats()])
+        # marker never lands (e.g. PUB slow-joiner drop) -> drain timeout
+        client = FakeClient()
         row = benchmark.run_scenario(client, FakePub(), "http://x", "t", mode="zmq", rate_per_min=600, duration_s=1, rule_count=1)
-        assert row["sent"] == 10 and row["observed"] == 0 and row["status"] == "incomplete"
+        assert row["sent"] == 10 and row["status"] == "incomplete"
 
     def test_incomplete_execution_marked(self, monkeypatch):
         monkeypatch.setattr(benchmark, "DRAIN_TIMEOUT_S", 0.3)
-        seq = [
-            _stats(),
-            _stats(observed_events=10, matched_events=10, executions_completed=3),
-            _stats(observed_events=10, matched_events=10, executions_completed=5),
-        ]
-        client = FakeClient(stats_seq=seq)
+        # marker lands but its execution stays nonterminal -> exec_s exceeds the budget
+        client = VisibleMarkerClient(exec_status="running")
         row = benchmark.run_scenario(client, FakePub(), "http://x", "t", mode="zmq", rate_per_min=600, duration_s=1, rule_count=1)
         assert row["status"] == "incomplete"
-        assert row["exec_done"] == 300  # only 5 of the expected 10 executions completed
+        assert row["exec_s"] == f">{0.3}"
+
+    def test_no_rules_skips_execution_wait(self):
+        client = VisibleMarkerClient()
+        row = benchmark.run_scenario(client, FakePub(), "http://x", "t", mode="zmq", rate_per_min=600, duration_s=1, rule_count=0)
+        assert row["status"] == "ok" and row["exec_s"] is None

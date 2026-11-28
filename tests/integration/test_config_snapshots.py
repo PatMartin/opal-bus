@@ -56,7 +56,9 @@ class TestConfigLoad:
         assert app_client.post("/api/v1/rule/", json=rule, headers={"If-Match": etag}).status_code == 201
         etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert (
-            app_client.put("/api/v1/config/setting/execution.queue_size", json={"value": 321}, headers={"If-Match": etag}).status_code
+            app_client.put(
+                "/api/v1/config/setting/execution.queue_size", json={"value": 321}, headers={"If-Match": etag}
+            ).status_code
             == 200
         )
 

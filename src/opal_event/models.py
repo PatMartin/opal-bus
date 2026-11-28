@@ -437,25 +437,6 @@ class OpalError(Strict):
     error: OpalErrorBody
 
 
-class HealthReport(Strict):
-    """Kernel ``OpalHealthReport`` (v0.1.0): identity, liveness, readiness and diagnostics in one
-    document. Replaces the retired ``GET /api/v1/info/`` and ``GET /api/v1/info/ping`` reports;
-    module diagnostics live under ``details`` (``stats`` per ``x-opal-health-details``)."""
-
-    name: str
-    version: str
-    api_version: str
-    status: Literal["ok", "degraded", "error"]
-    live: bool
-    ready: bool
-    details: dict[str, Any] = Field(default_factory=dict)
-    active_profile_id: str | None = None
-    checked_at: str
-    uptime_seconds: float
-    pending_restart: bool | list[str] = False
-    pending_restart_fields: list[str] = Field(default_factory=list)
-
-
 class SettingRead(Strict):
     """Kernel ``SettingRead`` (v0.1.0): one setting record with effective/configured/default
     values plus provenance metadata (``source``, ``has_override``, ``is_default``,
@@ -478,26 +459,6 @@ class SettingUpdate(Strict):
     """Replacement value for a single setting key (kernel ``SettingUpdate``)."""
 
     value: Any
-
-
-class OpalHealthProbe(Strict):
-    status: Literal["ok", "degraded", "unavailable"]
-    ready: bool
-    details: dict[str, str] | None = None
-
-
-class Stats(Strict):
-    observed_events: Annotated[int, Field(ge=0)]
-    invalid_events: Annotated[int, Field(ge=0)]
-    matched_events: Annotated[int, Field(ge=0)]
-    executions_completed: Annotated[int, Field(ge=0)]
-    executions_failed: Annotated[int, Field(ge=0)]
-    executions_dropped: Annotated[int, Field(ge=0)]
-    queue_depth: Annotated[int, Field(ge=0)]
-    active_workers: Annotated[int, Field(ge=0)]
-    rejected_publications: Annotated[int, Field(ge=0)] = 0
-    chain_depth_rejections: Annotated[int, Field(ge=0)] = 0
-    fanout_dropped: Annotated[int, Field(ge=0)] = 0
 
 
 class HTTPValidationErrorItem(Strict):
@@ -543,7 +504,7 @@ class ScopedPrincipal(Strict):
     ``token_env`` (never in config). ``scope`` selects the capability set:
 
     - ``admin``   — full access (same surface as the main token).
-    - ``publish`` — ``POST /api/v1/event/`` plus read-only info/health/topic routes; the
+    - ``publish`` — ``POST /api/v1/event/`` plus the read-only ``GET /api/v1/topic/`` route; the
       event topic must start with one of ``topic_prefixes`` (empty list = deny all).
     - ``execute`` — the existing execute allowlist, narrowed further to the action ids
       in ``actions`` (``None`` = all actions, the legacy behavior). When

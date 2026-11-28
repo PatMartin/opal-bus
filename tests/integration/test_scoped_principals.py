@@ -84,7 +84,7 @@ def test_producer_denied_other_prefix(client):
 def test_producer_cannot_admin(client):
     for method, url in (("GET", "/api/v1/action/"), ("GET", "/api/v1/execution/"), ("GET", "/api/v1/config/setting/")):
         assert client.request(method, url, headers=_auth(PRODUCER)).status_code == 403
-    assert client.get("/api/v1/health/", headers=_auth(PRODUCER)).status_code == 200
+    assert client.get("/api/v1/topic/", headers=_auth(PRODUCER)).status_code == 200
 
 
 def test_think_discovers_only_named_actions(client):

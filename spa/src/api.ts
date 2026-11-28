@@ -199,12 +199,6 @@ export const api = {
       opPath("show_execution", { execution_id: executionId }),
     ),
 
-  getHealth: () => request<import("./types").Health>(opMethod("opal_health_get"), opPath("opal_health_get")),
-  getHealthLive: () => request<import("./types").HealthProbe>(opMethod("opal_health_live_get"), opPath("opal_health_live_get")),
-  getHealthReady: () =>
-    request<import("./types").HealthProbe>(opMethod("opal_health_ready_get"), opPath("opal_health_ready_get")),
-
-
   getSettings: async (): Promise<{ settings: import("./types").SettingsMap; etag: string }> => {
     const resp = await fetch(opPath("opal_setting_list"), { headers: { ...contextHeaders(), ...authHeaders() } });
     const data = await resp.json();

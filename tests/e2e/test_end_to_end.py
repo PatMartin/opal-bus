@@ -15,21 +15,16 @@ def wait_until(predicate, timeout=10.0, interval=0.05):
 
 class TestEndToEndPipeline:
     def test_invalid_event_increments_stats_counter(self, app_client):
-        stats_url = "/api/v1/health/"
-        invalid_events_before = app_client.get(stats_url).json()["details"]["stats"]["invalid_events"]
+        invalid_events_before = app_client.app.state.service.metrics.get("invalid_events")
 
         app_client.app.state.service.broker.publish("invalid.topic", {"topic": "mismatched.topic", "data": {}})
 
-        assert wait_until(
-            lambda: app_client.get(stats_url).json()["details"]["stats"]["invalid_events"] == invalid_events_before + 1
-        )
+        metrics = app_client.app.state.service.metrics
+        assert wait_until(lambda: metrics.get("invalid_events") == invalid_events_before + 1)
 
     def test_publisher_queue_full_returns_503_and_recovers(self, app_client, monkeypatch):
-        stats_url = "/api/v1/health/"
-        stats_before = app_client.get(stats_url).json()["details"]["stats"]
-        rejected_before = stats_before["rejected_publications"]
-
         service = app_client.app.state.service
+        rejected_before = service.metrics.get("rejected_publications")
         service.broker.update_publisher_queue_size(2)
 
         unblock_event = threading.Event()
@@ -63,11 +58,10 @@ class TestEndToEndPipeline:
             assert resp4.status_code == 202
             assert resp4.json()["status"] == "accepted"
 
-            # ...and stats reflect it twice per the Stats schema: fanout_dropped counts the lost
-            # REST-admission fan-out; rejected_publications counts the broker queue-full rejection.
-            stats_mid = app_client.get(stats_url).json()["details"]["stats"]
-            assert stats_mid["fanout_dropped"] >= 1
-            assert stats_mid["rejected_publications"] == rejected_before + 1
+            # ...and metrics reflect it twice: fanout_dropped counts the lost REST-admission
+            # fan-out; rejected_publications counts the broker queue-full rejection.
+            assert service.metrics.get("fanout_dropped") >= 1
+            assert service.metrics.get("rejected_publications") == rejected_before + 1
 
             # 4. Unblock the publisher thread to drain the queue
             unblock_event.set()
@@ -79,8 +73,7 @@ class TestEndToEndPipeline:
             assert resp5.json()["status"] == "accepted"
 
             # Rejected counter should not have changed for the successful publish
-            stats_after = app_client.get(stats_url).json()["details"]["stats"]
-            assert stats_after["rejected_publications"] == rejected_before + 1
+            assert service.metrics.get("rejected_publications") == rejected_before + 1
         finally:
             unblock_event.set()
 
@@ -102,9 +95,9 @@ class TestEndToEndPipeline:
         assert matching[0]["rule_id"] == "front_door_alert"
         assert matching[0]["action_id"] == "echo_action"
 
-        stats = app_client.get("/api/v1/health/").json()["details"]["stats"]
-        assert stats["observed_events"] >= 1
-        assert stats["matched_events"] >= 1
+        metrics = app_client.app.state.service.metrics.snapshot()
+        assert metrics["observed_events"] >= 1
+        assert metrics["matched_events"] >= 1
 
     def test_non_matching_topic_does_not_trigger_actions(self, app_client):
         app_client.post("/api/v1/event/", json={"topic": "other.topic", "data": {}})

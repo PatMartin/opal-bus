@@ -6,12 +6,10 @@ import ActionsPage from "./pages/ActionsPage";
 import ExecutionsPage from "./pages/ExecutionsPage";
 import SettingsPage from "./pages/SettingsPage";
 import SnapshotPage from "./pages/SnapshotPage";
-import HealthPage from "./pages/HealthPage";
 import PersonasPage from "./pages/PersonasPage";
 import ProfilesPage from "./pages/ProfilesPage";
 
 const TABS = [
-  { key: "health", label: "Health", component: HealthPage },
   { key: "events", label: "Events", component: EventsPage },
   { key: "rules", label: "Rules", component: RulesPage },
   { key: "actions", label: "Actions", component: ActionsPage },
@@ -23,7 +21,7 @@ const TABS = [
 ] as const;
 
 export default function App() {
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("health");
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("events");
   const [tokenInput, setTokenInput] = useState(getToken());
   const [contextIds, setContextIdsState] = useState(getContextIds());
 

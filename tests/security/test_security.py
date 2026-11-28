@@ -36,11 +36,13 @@ class TestRestAuth:
             resp = c.get("/api/v1/rule/", headers={"Authorization": "Bearer wrong"})
             assert resp.status_code == 401
 
-    def test_health_live_and_ready_do_not_require_auth(self, make_client, monkeypatch):
+    def test_openapi_document_does_not_require_auth(self, make_client, monkeypatch):
+        """Kernel 0.6.0 retires the unauthenticated /health/* probes; the served contract
+        document is the remaining open surface."""
         monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
         with client as c:
-            assert c.get("/api/v1/health/live").status_code == 200
+            assert c.get("/openapi.json").status_code == 200
 
 
 class TestHttpActionAllowlist:

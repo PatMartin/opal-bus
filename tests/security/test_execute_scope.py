@@ -71,8 +71,8 @@ class TestExecuteScopeDenied:
             ("get", "/api/v1/rule/"),
             ("post", "/api/v1/rule/"),
             ("post", "/api/v1/rule/front_door_alert/test"),
-            ("get", "/api/v1/setting/"),
-            ("put", "/api/v1/setting/execution.queue_size"),
+            ("get", "/api/v1/config/setting/"),
+            ("put", "/api/v1/config/setting/execution.queue_size"),
             ("post", "/api/v1/config/save"),
             ("post", "/api/v1/config/load"),
             ("post", "/api/v1/config/validate"),
@@ -98,7 +98,7 @@ class TestAdminTokenUnchanged:
                 headers={**_ADMIN, "If-Match": etag},
             )
             assert created.status_code in (200, 201)
-            assert c.get("/api/v1/setting/", headers=_ADMIN).status_code == 200
+            assert c.get("/api/v1/config/setting/", headers=_ADMIN).status_code == 200
 
     def test_admin_can_also_use_execute_surface(self, scoped_client) -> None:
         with scoped_client as c:
@@ -125,9 +125,11 @@ class TestScopeMisconfiguration:
             assert c.get("/api/v1/action/", headers=_EXEC).status_code == 401
             assert c.get("/api/v1/action/", headers=_ADMIN).status_code == 200
 
-    def test_health_endpoints_remain_open(self, scoped_client) -> None:
+    def test_openapi_document_remains_open(self, scoped_client) -> None:
+        """The machine-readable contract stays fetchable without a credential (kernel 0.6.0
+        retires the unauthenticated health probes; /openapi.json is the remaining open surface)."""
         with scoped_client as c:
-            assert c.get("/api/v1/health/live").status_code == 200
+            assert c.get("/openapi.json").status_code == 200
 
 
 class TestDiscoveryProjection:

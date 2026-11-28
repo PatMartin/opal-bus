@@ -99,21 +99,6 @@
     "path": "/api/v1/execution/{execution_id}",
     "client": "getExecution"
   },
-  "opal_health_get": {
-    "method": "GET",
-    "path": "/api/v1/health/",
-    "client": "getHealth"
-  },
-  "opal_health_live_get": {
-    "method": "GET",
-    "path": "/api/v1/health/live",
-    "client": "getHealthLive"
-  },
-  "opal_health_ready_get": {
-    "method": "GET",
-    "path": "/api/v1/health/ready",
-    "client": "getHealthReady"
-  },
   "opal_setting_list": {
     "method": "GET",
     "path": "/api/v1/config/setting/",

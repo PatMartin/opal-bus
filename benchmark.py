@@ -11,19 +11,20 @@ and prints a human-readable summary (--json for machine-readable output).
 What is measured, per scenario:
   publish_rate   events/min actually accepted by the publisher path (send loop wall time)
   publish_lat    mean per-request acceptance latency, ms (REST only; ZMQ send is fire-and-forget)
-  observed       events/min reaching the observer copy (stats.observed_events delta)
-  matched        events/min matching >=1 enabled rule (stats.matched_events delta)
-  exec_done      executions/min reaching a terminal state (completed+failed+dropped delta)
-  drain_s        seconds for the observer to catch up after the last event was sent (lag)
-  queue_peak     max executor queue_depth sampled during the run
-  dropped        executions dropped (queue_full / shutdown) during the run
-  invalid        invalid_events delta
+  drain_s        seconds for the final (marker) event to become retrievable via
+                 GET /api/v1/event/{id} after the last send (observer lag)
+  exec_s         seconds for the marker event's execution record to reach a terminal state
+                 (requires >=1 enabled rule; skipped when rule_count == 0)
 
 Interpretation notes:
-  - publish_rate vs observed separates publisher acceptance from observer processing; a large gap
-    or a growing drain_s means the observer is the bottleneck, not ingress.
+  - Kernel 0.6.0 retires /api/v1/health/* and the details.stats counters, so drain and execution
+    progress are proven by a marker event: the LAST accepted send carries a known id, and because
+    the observer consumes sequentially, its landing implies the backlog before it was processed.
+    Per-event observed/matched counts, queue depth and drop counters are no longer REST-observable.
+  - publish_rate vs drain_s separates publisher acceptance from observer processing; a growing
+    drain_s means the observer is the bottleneck, not ingress.
   - Rule-count scenarios isolate rule-evaluation cost; a no-match rule (condition false) still
-    forces evaluation, so matched vs observed shows match overhead independent of execution cost.
+    forces evaluation.
   - This is a single-machine smoke benchmark, not a load test: results depend on host speed.
   - NOT run in CI; run it manually when you need numbers.
 """
@@ -31,7 +32,6 @@ Interpretation notes:
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import re
 import socket
@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -103,9 +104,10 @@ def make_config(tmp: Path) -> Path:
 
 def wait_ready(base_url: str) -> None:
     deadline = time.monotonic() + READY_TIMEOUT_S
+    # kernel 0.6.0 retires /api/v1/health/* — topic discovery is the cheap readiness signal.
     while time.monotonic() < deadline:
         try:
-            if httpx.get(f"{base_url}/api/v1/health/ready", timeout=2).status_code == 200:
+            if httpx.get(f"{base_url}/api/v1/topic/", timeout=2).status_code == 200:
                 return
         except httpx.HTTPError:
             pass
@@ -113,8 +115,23 @@ def wait_ready(base_url: str) -> None:
     raise TimeoutError("service did not become ready")
 
 
-def stats(client: httpx.Client, base_url: str) -> dict:
-    return client.get(f"{base_url}/api/v1/health/", timeout=10).json()["details"]["stats"]
+def _event_visible(client: httpx.Client, base_url: str, event_id: str) -> bool:
+    try:
+        return client.get(f"{base_url}/api/v1/event/{event_id}", timeout=10).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+_TERMINAL_EXECUTION = frozenset({"completed", "failed", "dropped"})
+
+
+def _marker_execution(client: httpx.Client, base_url: str, event_id: str) -> dict | None:
+    try:
+        r = client.get(f"{base_url}/api/v1/execution/", params={"event_id": event_id, "limit": 1}, timeout=10)
+    except httpx.HTTPError:
+        return None
+    items = r.json() if r.status_code == 200 else []
+    return items[0] if items else None
 
 
 def _delete_rule(client: httpx.Client, base_url: str, rule_id: str) -> None:
@@ -158,69 +175,69 @@ def configure_rules(client: httpx.Client, base_url: str, rule_count: int, scenar
 def run_scenario(client, pub, base_url, name, *, mode, rate_per_min, duration_s, rule_count) -> dict:
     tag = re.sub(r"[^a-z0-9]", "", name.lower().replace("bench-", ""))
     configure_rules(client, base_url, rule_count, tag)
-    before = stats(client, base_url)
     target = int(rate_per_min / 60 * duration_s)
     interval = 60 / rate_per_min
     lat_ms: list[float] = []
-    queue_peak = 0
+    marker_id = str(uuid.uuid4())
+    marker_sent = False
 
     t_send0 = time.monotonic()
     sent = failed = 0
     for i in range(target):
         deadline = t_send0 + (i + 1) * interval
+        last = i == target - 1
         envelope = {"topic": "bench.throughput", "source": f"bench-{mode}", "data": {"seq": i}}
+        if last:
+            envelope["id"] = marker_id
         if mode == "rest":
             t0 = time.monotonic()
             r = client.post(f"{base_url}/api/v1/event/", json=envelope, timeout=30)
             lat_ms.append((time.monotonic() - t0) * 1000)
             if r.status_code == 202:
                 sent += 1
+                if last:
+                    marker_id = r.json().get("id", marker_id)
+                    marker_sent = True
             else:
                 failed += 1
         else:
             try:
                 pub.send_multipart([b"bench.throughput", json.dumps(envelope).encode()])
                 sent += 1
+                if last:
+                    marker_sent = True
             except zmq.ZMQError:
                 failed += 1
-        # sample executor queue depth opportunistically (cheap GET)
-        if i % 50 == 0:
-            with contextlib.suppress(httpx.HTTPError):
-                queue_peak = max(queue_peak, stats(client, base_url)["queue_depth"])
         remaining = deadline - time.monotonic()
         if remaining > 0:
             time.sleep(remaining)
     send_s = time.monotonic() - t_send0
 
-    # Observer drain: poll stats until observed_events catches up to sent (or timeout).
-    expected = before["observed_events"] + sent
-    t_drain0 = time.monotonic()
+    # Observer drain: the marker is the last accepted send; sequential observer consumption means
+    # its landing implies the preceding backlog was processed. No marker -> nothing to wait for.
     drain_s = None
-    while time.monotonic() - t_drain0 < DRAIN_TIMEOUT_S:
-        now = stats(client, base_url)
-        queue_peak = max(queue_peak, now["queue_depth"])
-        if now["observed_events"] >= expected:
-            drain_s = time.monotonic() - t_drain0
-            break
-        time.sleep(0.25)
-    after = stats(client, base_url)
+    if marker_sent:
+        t_drain0 = time.monotonic()
+        while time.monotonic() - t_drain0 < DRAIN_TIMEOUT_S:
+            if _event_visible(client, base_url, marker_id):
+                drain_s = time.monotonic() - t_drain0
+                break
+            time.sleep(0.25)
 
-    # Then wait (bounded) for the executions THIS scenario triggered to reach terminal state, so
-    # the next scenario's before-snapshot is never polluted by still-running leftovers.
-    expected_exec = after["matched_events"] - before["matched_events"]
-    exec_done = (after["executions_completed"] + after["executions_failed"] + after["executions_dropped"]) - (
-        before["executions_completed"] + before["executions_failed"] + before["executions_dropped"]
-    )
-    exec_complete = True
-    t_exec0 = time.monotonic()
-    while exec_done < expected_exec and time.monotonic() - t_exec0 < DRAIN_TIMEOUT_S:
-        time.sleep(0.25)
-        after = stats(client, base_url)
-        exec_done = (after["executions_completed"] + after["executions_failed"] + after["executions_dropped"]) - (
-            before["executions_completed"] + before["executions_failed"] + before["executions_dropped"]
-        )
-    exec_complete = exec_done >= expected_exec
-    mins = duration_s / 60 or 1
+    # Marker execution: with >=1 rule the marker matches bench.* -> exactly one execution; wait
+    # (bounded) for it to reach a terminal state so the next scenario isn't polluted by leftovers.
+    exec_s = None
+    exec_terminal = rule_count == 0
+    if rule_count >= 1 and marker_sent:
+        t_exec0 = time.monotonic()
+        while time.monotonic() - t_exec0 < DRAIN_TIMEOUT_S:
+            ex = _marker_execution(client, base_url, marker_id)
+            if ex and ex.get("status") in _TERMINAL_EXECUTION:
+                exec_s = time.monotonic() - t_exec0
+                exec_terminal = True
+                break
+            time.sleep(0.25)
+
     row = {
         "scenario": name,
         "mode": mode,
@@ -228,16 +245,11 @@ def run_scenario(client, pub, base_url, name, *, mode, rate_per_min, duration_s,
         "rules": rule_count,
         "sent": sent,
         "failed": failed,
-        "status": "ok" if (drain_s is not None and exec_complete and failed == 0) else "incomplete",
+        "status": "ok" if (drain_s is not None and exec_terminal and failed == 0) else "incomplete",
         "publish_rate": round(sent / (send_s / 60 or 1)),
         "publish_lat_ms": round(sum(lat_ms) / len(lat_ms), 2) if lat_ms else None,
-        "observed": round((after["observed_events"] - before["observed_events"]) / mins),
-        "matched": round((after["matched_events"] - before["matched_events"]) / mins),
-        "exec_done": round(exec_done / mins),
         "drain_s": round(drain_s, 2) if drain_s is not None else f">{DRAIN_TIMEOUT_S}",
-        "queue_peak": queue_peak,
-        "dropped": after["executions_dropped"] - before["executions_dropped"],
-        "invalid": after["invalid_events"] - before["invalid_events"],
+        "exec_s": round(exec_s, 2) if exec_s is not None else (None if rule_count == 0 else f">{DRAIN_TIMEOUT_S}"),
     }
     return row
 
@@ -305,13 +317,8 @@ def main() -> int:
             "fail",
             "pub/min",
             "lat_ms",
-            "obs/min",
-            "match/m",
-            "exec/m",
             "drain_s",
-            "qpeak",
-            "drop",
-            "inv",
+            "exec_s",
             "status",
         )
         vals = (
@@ -320,16 +327,11 @@ def main() -> int:
             "failed",
             "publish_rate",
             "publish_lat_ms",
-            "observed",
-            "matched",
-            "exec_done",
             "drain_s",
-            "queue_peak",
-            "dropped",
-            "invalid",
+            "exec_s",
             "status",
         )
-        widths = (22, 6, 5, 9, 8, 9, 9, 8, 9, 6, 5, 5, 11)
+        widths = (22, 6, 5, 9, 8, 9, 9, 11)
         hdr = "".join(f"{c:<{w}}" for c, w in zip(cols, widths, strict=True))
         print("\n" + hdr + "\n" + "-" * len(hdr))
         for r in rows:

@@ -69,7 +69,8 @@ env -u OPAL_EVENT_CONFIG -u OPAL_EVENT_HOST -u OPAL_EVENT_PORT -u OPAL_EVENT_ZMQ
 SVC_PID=$!
 
 deadline=$((SECONDS + 30))
-until curl -fsS --max-time 2 "${OPAL_EVENT_API_URL}/api/v1/health/ready" >/dev/null 2>&1; do
+# kernel 0.6.0 retires /api/v1/health/* — GET /api/v1/topic/ is the cheap readiness signal.
+until curl -fsS --max-time 2 "${OPAL_EVENT_API_URL}/api/v1/topic/" >/dev/null 2>&1; do
   if ! kill -0 "${SVC_PID}" 2>/dev/null; then
     echo "opal-bus-svc exited during startup" >&2
     exit 1

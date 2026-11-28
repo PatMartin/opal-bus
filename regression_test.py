@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Full regression test for a RUNNING opal-bus service.
 
-Covers: health/details.stats, event publish + history + remove, topics, rules CRUD + If-Match
+Covers: event publish + history + remove, topics, rules CRUD + If-Match
 preconditions + dry-test, actions CRUD + manual execute, executions, settings GET+PUT/key,
 config snapshot save/load/validate, OPAL correlation headers, all three error shapes, scoped
 cursors, the REST->ZeroMQ->observer->rules->executor->DB pipeline, and the raw ZeroMQ
@@ -125,48 +125,11 @@ def run(name, fn):
 
 
 def t_connectivity():
-    r = CLIENT.get("/api/v1/health/live")
-    check(r.status_code == 200, f"GET /health/live -> {r.status_code}; is opal-bus-svc running?")
-
-
-def t_health_ready():
-    r = CLIENT.get("/api/v1/health/ready")
-    check(r.status_code == 200, f"ready -> {r.status_code}")
-    check(r.json()["status"] == "ok", f"ready body {r.json()}")
-
-
-def _stats() -> dict:
-    r = CLIENT.get("/api/v1/health/")
-    check(r.status_code == 200, f"health -> {r.status_code}")
-    return r.json().get("details", {}).get("stats", {})
-
-
-def t_health_fields():
-    r = CLIENT.get("/api/v1/health/")
-    check(r.status_code == 200, f"health -> {r.status_code}")
-    body = r.json()
-    for key in ("status", "live", "ready", "details", "pending_restart", "pending_restart_fields"):
-        check(key in body, f"health missing '{key}'")
-    details = body.get("details", {})
-    check(
-        body["status"] == "ok" and details.get("broker_running") and details.get("database_ready"),
-        f"degraded: {body}",
-    )
-
-
-def t_stats_fields():
-    stats = _stats()
-    for key in (
-        "observed_events",
-        "invalid_events",
-        "matched_events",
-        "executions_completed",
-        "executions_failed",
-        "executions_dropped",
-        "queue_depth",
-        "active_workers",
-    ):
-        check(key in stats, f"details.stats missing '{key}'")
+    """Kernel 0.6.0 retires /api/v1/health/*; topic discovery is the remaining cheap GET that
+    proves the service is up and the observer pipeline is wired."""
+    r = CLIENT.get("/api/v1/topic/")
+    check(r.status_code == 200, f"GET /api/v1/topic/ -> {r.status_code}; is opal-bus-svc running?")
+    check(isinstance(r.json(), list), f"topic list shape: {r.text[:200]}")
 
 
 def t_opal_headers_echoed():
@@ -175,8 +138,8 @@ def t_opal_headers_echoed():
         "X-Opal-Transaction-Id": f"txn-{RUN}",
         "X-Opal-Causation-Id": f"cause-{RUN}",
     }
-    r = CLIENT.get("/api/v1/health/", headers=headers)
-    check(r.status_code == 200, f"health -> {r.status_code}")
+    r = CLIENT.get("/api/v1/topic/", headers=headers)
+    check(r.status_code == 200, f"topics -> {r.status_code}")
     check(r.headers.get("x-opal-session-id") == headers["X-Opal-Session-Id"], "session id not echoed")
     check(r.headers.get("x-opal-transaction-id") == headers["X-Opal-Transaction-Id"], "transaction id not echoed")
     check(r.headers.get("x-opal-causation-id") == headers["X-Opal-Causation-Id"], "causation id not echoed")
@@ -184,7 +147,7 @@ def t_opal_headers_echoed():
 
 
 def t_opal_header_malformed():
-    r = CLIENT.get("/api/v1/health/", headers={"X-Opal-Session-Id": "has space"})
+    r = CLIENT.get("/api/v1/topic/", headers={"X-Opal-Session-Id": "has space"})
     check(r.status_code == 422, f"expected 422, got {r.status_code}")
     body = r.json()
     check("error" in body and body["error"]["code"] == "invalid_header", f"wrong shape: {body}")
@@ -570,15 +533,25 @@ def t_zmq_publish():
 
 
 def t_zmq_invalid_frame():
-    before = _stats()["invalid_events"]
-    # frame topic != envelope topic -> observer must reject it (proxy still forwards fine)
-    _zmq_send([f"{TOPIC_BASE}.frame".encode(), json.dumps({"topic": "mismatched.topic", "data": {}}).encode()])
+    """frame topic != envelope topic -> observer must reject it (stats counters are no longer
+    REST-observable in 0.6.0, so rejection is proven by absence: a valid event sent *after* the
+    invalid frame lands, but the mismatched one never does)."""
+    bad_topic = f"{TOPIC_BASE}.frame"
+    mismatched = f"mismatched.{RUN}"
+    good_topic = f"{TOPIC_BASE}.framecheck"
+    good_marker = f"framecheck-{RUN}"
+    _zmq_send([bad_topic.encode(), json.dumps({"topic": mismatched, "data": {}}).encode()])
+    _zmq_send([good_topic.encode(), json.dumps({"topic": good_topic, "data": {}, "source": good_marker}).encode()])
 
-    def bumped():
-        stats = _stats()
-        return stats if stats.get("invalid_events", 0) > before else None
+    def found_valid():
+        r = CLIENT.get("/api/v1/event/", params={"topic": good_topic, "limit": 1})
+        return r.json() if r.status_code == 200 and r.json() else None
 
-    poll_until(bumped, "invalid_events counter increment")
+    items = poll_until(found_valid, "valid frame sent after the invalid one is observed + stored")
+    check(items[0]["source"] == good_marker, f"stored event mismatch: {items}")
+    for probe in (mismatched, bad_topic):
+        r = CLIENT.get("/api/v1/event/", params={"topic": probe, "limit": 1})
+        check(r.status_code == 200 and r.json() == [], f"invalid frame was stored under {probe}: {r.text[:200]}")
 
 
 def t_event_delete():
@@ -589,10 +562,7 @@ def t_event_delete():
 
 
 TESTS = [
-    ("connectivity /health/live", t_connectivity),
-    ("health/ready", t_health_ready),
-    ("health fields", t_health_fields),
-    ("stats fields", t_stats_fields),
+    ("connectivity /api/v1/topic/", t_connectivity),
     ("opal headers echoed", t_opal_headers_echoed),
     ("opal header malformed 422", t_opal_header_malformed),
     ("publish event 202", t_publish),
@@ -643,7 +613,7 @@ def main() -> int:
     print("-" * 78)
     # fast-fail probe: nothing else makes sense if the service is down
     try:
-        CLIENT.get("/api/v1/health/live", timeout=10)
+        CLIENT.get("/api/v1/topic/", timeout=10)
     except httpx.HTTPError as exc:
         print(f"FAIL connectivity -- cannot reach {API}: {exc}")
         print("start the service first: opal-bus-svc --config config/opal_event.yaml")

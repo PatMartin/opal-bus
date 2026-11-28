@@ -208,7 +208,7 @@ class Executor:
     def healthy(self) -> bool:
         """True when the pool can actually accept and run jobs: started, not stopping, and every
         expected worker thread is alive. Cheap and side-effect-free — safe to poll on each
-        health/readiness request."""
+        readiness check."""
         with self._lock:
             if not self._started or self._stop.is_set():
                 return False

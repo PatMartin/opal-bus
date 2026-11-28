@@ -269,19 +269,6 @@ def event_topics(ctx: typer.Context) -> None:
     _topics(ctx)
 
 
-@service_app.command("health")
-def service_health(
-    ctx: typer.Context,
-    live: bool = typer.Option(False, "--live", help="Liveness probe only (GET /api/v1/health/live; no auth required)"),
-    ready: bool = typer.Option(False, "--ready", help="Readiness probe only (GET /api/v1/health/ready; no auth required)"),
-) -> None:
-    """Get service health, or run the liveness (--live) or readiness (--ready) probe."""
-    if live and ready:
-        raise typer.BadParameter("--live and --ready are mutually exclusive")
-    op = "opal_health_live_get" if live else "opal_health_ready_get" if ready else "opal_health_get"
-    _emit(ctx, _call(ctx, op).json())
-
-
 # -- `opal bus rules` --------------------------------------------------------------------------
 
 
