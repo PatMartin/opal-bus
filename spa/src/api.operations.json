@@ -119,36 +119,6 @@
     "path": "/api/v1/config/setting/{key}",
     "client": "deleteSetting"
   },
-  "opal_persona_list": {
-    "method": "GET",
-    "path": "/api/v1/persona/",
-    "client": "listPersonas"
-  },
-  "opal_persona_create": {
-    "method": "POST",
-    "path": "/api/v1/persona/",
-    "client": "createPersona"
-  },
-  "opal_persona_validate": {
-    "method": "POST",
-    "path": "/api/v1/persona/{persona_id}/validate",
-    "client": "validatePersona"
-  },
-  "opal_persona_get": {
-    "method": "GET",
-    "path": "/api/v1/persona/{persona_id}",
-    "client": "getPersona"
-  },
-  "opal_persona_patch": {
-    "method": "PATCH",
-    "path": "/api/v1/persona/{persona_id}",
-    "client": "patchPersona"
-  },
-  "opal_persona_delete": {
-    "method": "DELETE",
-    "path": "/api/v1/persona/{persona_id}",
-    "client": "deletePersona"
-  },
   "opal_profile_list": {
     "method": "GET",
     "path": "/api/v1/profile/",

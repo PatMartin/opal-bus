@@ -6,14 +6,12 @@ import ActionsPage from "./pages/ActionsPage";
 import ExecutionsPage from "./pages/ExecutionsPage";
 import SettingsPage from "./pages/SettingsPage";
 import SnapshotPage from "./pages/SnapshotPage";
-import PersonasPage from "./pages/PersonasPage";
 import ProfilesPage from "./pages/ProfilesPage";
 
 const TABS = [
   { key: "events", label: "Events", component: EventsPage },
   { key: "rules", label: "Rules", component: RulesPage },
   { key: "actions", label: "Actions", component: ActionsPage },
-  { key: "personas", label: "Personas", component: PersonasPage },
   { key: "profiles", label: "Profiles", component: ProfilesPage },
   { key: "executions", label: "Executions", component: ExecutionsPage },
   { key: "settings", label: "Settings", component: SettingsPage },

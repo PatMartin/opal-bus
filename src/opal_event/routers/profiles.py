@@ -5,7 +5,7 @@ A profile is a portable ``OpalProfile`` document: opaque string ``id``, required
 ``shared`` and ``modules`` sections (empty objects valid). opal-bus's own compartment
 is a closed empty schema — activation is a local selection only and changes no live
 settings; foreign module compartments are stored and returned verbatim. Profiles are
-YAML-persisted like rules/actions/personas: GET returns the complete bounded collection
+YAML-persisted like rules/actions: GET returns the complete bounded collection
 with a strong ETag, and every mutation requires ``If-Match`` (428 if omitted, 412 if
 stale). Patches may only target the ``modules.opal-bus`` compartment — foreign
 compartment edits are rejected with 422 and stored contents preserved.
@@ -23,7 +23,7 @@ from opal_event.models import _PROFILE_COMPARTMENT, Profile, ProfileCreate, Prof
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
-# Same deployment-cap convention as rules/actions/personas: generous internal ceiling.
+# Same deployment-cap convention as rules/actions: generous internal ceiling.
 PROFILES_MAX_COUNT = 10_000
 
 

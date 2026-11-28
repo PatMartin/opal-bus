@@ -365,10 +365,11 @@ ExecutionList = list[Execution]
 
 
 # --------------------------------------------------------------------------------------
-# Personas (v1.6.0): named automation identities, optionally bound to an OPAL Say voice
+# Personas: retired by kernel 0.6.0 (the structured persona registry contract was removed;
+# ``OpalPersona`` is now a bare string unused by this module). ``PersonaRead`` is retained
+# only so existing config files with a stored ``personas:`` section still parse — the
+# records are inert: unreachable via REST/CLI and excluded from snapshots.
 # --------------------------------------------------------------------------------------
-
-PERSONA_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 
 
 def _utcnow() -> str:
@@ -377,36 +378,12 @@ def _utcnow() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
-class PersonaCreate(Strict):
-    persona_id: Annotated[str, Field(pattern=PERSONA_ID_PATTERN, min_length=1, max_length=200)]
-    name: Annotated[str, Field(min_length=1, max_length=200)]
-    description: Annotated[str, Field(max_length=1000)] | None = None
-    voice_id: Annotated[str, Field(min_length=1)] | None = None
-    enabled: bool = True
-
-
-class PersonaUpdate(Strict):
-    name: Annotated[str, Field(min_length=1, max_length=200)] | None = None
-    description: Annotated[str, Field(max_length=1000)] | None = None
-    voice_id: Annotated[str, Field(min_length=1)] | None = None
-    enabled: bool | None = None
-
-    @model_validator(mode="after")
-    def _at_least_one(self) -> PersonaUpdate:
-        if not self.model_fields_set:
-            raise ValueError("at least one property is required")
-        return self
-
-
 class PersonaRead(Strict):
     persona_id: str
     name: str
     description: str | None = None
     voice_id: str | None = None
     enabled: bool
-    # Kernel ``OpalPersonaRead`` provenance: ``local`` (authored here) or ``owner`` (synced from
-    # OPAL Think's authoritative registry). opal-event runs standalone — no owner_url — so every
-    # record is ``local``; the field is additive and defaults applied on read.
     origin: Literal["local", "owner"] = "local"
     created_at: str = Field(default_factory=_utcnow)
     updated_at: str = Field(default_factory=_utcnow)
@@ -664,6 +641,8 @@ class Settings(Strict):
     persistence: PersistenceSettings
     actions: list[Action] = Field(default_factory=list)
     rules: list[Rule] = Field(default_factory=list)
+    # Inert stored records only (kernel 0.6.0 retired the persona surface): kept so existing
+    # config files still parse; unreachable via REST/CLI and excluded from snapshots.
     personas: list[PersonaRead] = Field(default_factory=list)
     profiles: list[Profile] = Field(default_factory=list)
 
@@ -675,12 +654,12 @@ class Settings(Strict):
 
 SNAPSHOT_FORMAT_VERSION = "1.0.0"
 SNAPSHOT_MODULE = "opal-bus"
-SNAPSHOT_RESOURCE_SECTIONS = ("profiles", "personas", "rules", "actions")
+SNAPSHOT_RESOURCE_SECTIONS = ("profiles", "rules", "actions")
 
 
 class ConfigSnapshot(Strict):
     """Kernel ``OpalConfigSnapshot``: closed envelope carrying flat setting-key overrides
-    plus the module's declarative resource sections (profiles/personas/rules/actions).
+    plus the module's declarative resource sections (profiles/rules/actions).
     Persistent desired configuration only — never history, sessions, or secrets."""
 
     format_version: str = SNAPSHOT_FORMAT_VERSION

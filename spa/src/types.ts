@@ -114,33 +114,6 @@ export interface RuleTestResult {
   checks: Record<string, unknown>[];
 }
 
-export interface Persona {
-  persona_id: string;
-  name: string;
-  description?: string | null;
-  voice_id?: string | null;
-  enabled: boolean;
-  // Kernel OpalPersonaRead provenance; "local" when authored here (opal-bus is standalone).
-  origin?: "local" | "owner";
-  created_at: string;
-  updated_at: string;
-}
-
-export interface PersonaCreate {
-  persona_id: string;
-  name: string;
-  description?: string | null;
-  voice_id?: string | null;
-  enabled?: boolean;
-}
-
-export interface PersonaUpdate {
-  name?: string;
-  description?: string | null;
-  voice_id?: string | null;
-  enabled?: boolean;
-}
-
 // ---------------------------------------------------------------------------
 // Profiles (v0.1.0 kernel v3): namespaced documents, shared + module compartments
 // ---------------------------------------------------------------------------

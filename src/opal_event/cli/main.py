@@ -30,7 +30,6 @@ rules_app = typer.Typer(help="Manage rules that match events to actions.", no_ar
 actions_app = typer.Typer(help="Manage registered actions (shell/http/python).", no_args_is_help=True)
 executions_app = typer.Typer(help="Inspect action execution history.", no_args_is_help=True)
 service_app = typer.Typer(help="Run the local opal-bus-svc process.", no_args_is_help=True)
-personas_app = typer.Typer(help="Manage registered personas (named automation identities).", no_args_is_help=True)
 profiles_app = typer.Typer(help="Manage namespaced profiles (shared + module compartments).", no_args_is_help=True)
 events_app = typer.Typer(help="Stored events: publish, list, inspect, and remove.", no_args_is_help=True)
 # Canonical spellings: `config setting <verb>` (kernel 0.5.0 retired the x-opal-cli binding table).
@@ -44,7 +43,6 @@ for _sub, _name in (
     (executions_app, "executions"),
     (config_app, "config"),
     (profiles_app, "profile"),
-    (personas_app, "personas"),
     (service_app, "service"),
 ):
     bus_app.add_typer(_sub, name=_name)
@@ -493,78 +491,6 @@ def config_validate_cmd(
     """Validate a candidate snapshot, or the live configuration, without side effects."""
     body = {"snapshot": _read_snapshot_file(in_file)} if in_file else {}
     data = _call(ctx, "opal_config_validate", json=body).json()
-    _emit(ctx, data)
-    if not data["valid"]:
-        raise typer.Exit(1)
-
-
-# -- `opal bus personas` ---------------------------------------------------------------------
-
-
-@personas_app.command("list")
-def personas_list(
-    ctx: typer.Context,
-    enabled: bool = typer.Option(None, "--enabled/--disabled", help="Filter by enabled state"),
-) -> None:
-    """List registered personas (complete bounded catalog; no pagination)."""
-    params = {} if enabled is None else {"enabled": enabled}
-    _emit(ctx, _call(ctx, "opal_persona_list", params=params).json(), columns=["persona_id", "name", "enabled", "voice_id"])
-
-
-@personas_app.command("create")
-def personas_create(
-    ctx: typer.Context,
-    json_str: str = typer.Option(None, "--json", help="Full PersonaCreate JSON body"),
-    file: str = typer.Option(None, "--file", help="Path to a file containing the PersonaCreate JSON body"),
-    if_match: str = typer.Option(None, "--if-match", help="Revision precondition (default: auto-fetched)"),
-) -> None:
-    """Register a persona. Requires a matching If-Match (428 if omitted server-side; auto-fetched here)."""
-    body = _read_payload(json_str, file)
-    revision = if_match or _current_revision(ctx)
-    _emit(ctx, _call(ctx, "opal_persona_create", json=body, headers={"If-Match": revision}).json())
-
-
-@personas_app.command("get")
-def personas_get(ctx: typer.Context, persona_id: str = typer.Argument(...)) -> None:
-    """Get a persona."""
-    _emit(ctx, _call(ctx, "opal_persona_get", path_params={"persona_id": persona_id}).json())
-
-
-@personas_app.command("update")
-def personas_update(
-    ctx: typer.Context,
-    persona_id: str = typer.Argument(...),
-    json_str: str = typer.Option(None, "--json", help="Partial PersonaUpdate JSON body"),
-    file: str = typer.Option(None, "--file", help="Path to a file containing the PersonaUpdate JSON body"),
-    if_match: str = typer.Option(None, "--if-match", help="Strong ETag precondition (default: auto-fetched)"),
-) -> None:
-    """Partially update a persona. Requires a matching If-Match (428 if omitted; auto-fetched here)."""
-    body = _read_payload(json_str, file)
-    revision = if_match or _resource_etag(ctx, "opal_persona_get", {"persona_id": persona_id})
-    _emit(
-        ctx,
-        _call(
-            ctx, "opal_persona_patch", path_params={"persona_id": persona_id}, json=body, headers={"If-Match": revision}
-        ).json(),
-    )
-
-
-@personas_app.command("delete")
-def personas_delete(
-    ctx: typer.Context,
-    persona_id: str = typer.Argument(...),
-    if_match: str = typer.Option(None, "--if-match", help="Strong ETag precondition (default: auto-fetched)"),
-) -> None:
-    """Delete a persona. Requires a matching If-Match (428 if omitted server-side; auto-fetched here)."""
-    revision = if_match or _resource_etag(ctx, "opal_persona_get", {"persona_id": persona_id})
-    _call(ctx, "opal_persona_delete", path_params={"persona_id": persona_id}, headers={"If-Match": revision})
-    typer.echo(f"deleted persona {persona_id}")
-
-
-@personas_app.command("validate")
-def personas_validate(ctx: typer.Context, persona_id: str = typer.Argument(...)) -> None:
-    """Check that a persona is registered, enabled, and its bindings can be resolved."""
-    data = _call(ctx, "opal_persona_validate", path_params={"persona_id": persona_id}).json()
     _emit(ctx, data)
     if not data["valid"]:
         raise typer.Exit(1)

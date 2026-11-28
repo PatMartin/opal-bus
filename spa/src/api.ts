@@ -235,47 +235,8 @@ export const api = {
       snapshot === undefined ? {} : { snapshot },
     ),
 
-  // Personas are a bounded configuration catalog (v1.6.0): list returns the complete
-  // collection with a strong ETag, and every mutation requires If-Match (428/412).
-  listPersonas: (enabled?: boolean) =>
-    request<import("./types").Persona[]>(
-      opMethod("opal_persona_list"),
-      withQuery(opPath("opal_persona_list"), { enabled: enabled === undefined ? undefined : String(enabled) }),
-    ),
-  createPersona: async (body: import("./types").PersonaCreate) => {
-    const { etag } = await fetchWithEtag<import("./types").Persona[]>(opPath("opal_persona_list"));
-    return request<import("./types").Persona>(opMethod("opal_persona_create"), opPath("opal_persona_create"), body, {
-      "If-Match": etag,
-    });
-  },
-  getPersona: (personaId: string) =>
-    fetchWithEtag<import("./types").Persona>(opPath("opal_persona_get", { persona_id: personaId })),
-  patchPersona: async (personaId: string, patch: import("./types").PersonaUpdate, ifMatch?: string) => {
-    const etag = ifMatch ?? (await api.getPersona(personaId)).etag;
-    return request<import("./types").Persona>(
-      opMethod("opal_persona_patch"),
-      opPath("opal_persona_patch", { persona_id: personaId }),
-      patch,
-      { "If-Match": etag },
-    );
-  },
-  deletePersona: async (personaId: string, ifMatch?: string): Promise<void> => {
-    const etag = ifMatch ?? (await api.getPersona(personaId)).etag;
-    await request<void>(
-      opMethod("opal_persona_delete"),
-      opPath("opal_persona_delete", { persona_id: personaId }),
-      undefined,
-      { "If-Match": etag },
-    );
-  },
-  validatePersona: (personaId: string) =>
-    request<import("./types").ValidationReport>(
-      opMethod("opal_persona_validate"),
-      opPath("opal_persona_validate", { persona_id: personaId }),
-    ),
-
   // Profiles (v0.1.0 kernel v3): bounded catalog, strong ETag on GET, mandatory If-Match on mutations —
-  // the same fetch-then-mutate convention as rules/actions/personas.
+  // the same fetch-then-mutate convention as rules/actions.
   listProfiles: () => request<import("./types").Profile[]>(opMethod("opal_profile_list"), opPath("opal_profile_list")),
   createProfile: async (body: import("./types").ProfileCreate) => {
     const { etag } = await fetchWithEtag<import("./types").Profile[]>(opPath("opal_profile_list"));

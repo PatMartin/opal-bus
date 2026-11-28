@@ -25,7 +25,7 @@ class TestConfigSave:
         assert data["managed"] is False
         snap = data["snapshot"]
         assert snap["format_version"] == "1.0.0" and snap["module"] == "opal-bus" and snap["created_at"]
-        assert set(snap["resources"]) == {"profiles", "personas", "rules", "actions"}
+        assert set(snap["resources"]) == {"profiles", "rules", "actions"}
 
     def test_save_managed_then_load_omitted_snapshot(self, app_client):
         assert _save(app_client, "managed")["managed"] is True
@@ -107,6 +107,43 @@ class TestConfigLoad:
         assert resp.status_code == 200 and resp.json()["valid"] is False
         assert resp.json()["errors"][0]["code"] == "wrong_module"
         assert "opal-bus" in resp.json()["errors"][0]["message"]
+
+    def test_personas_snapshot_section_rejected_as_unknown(self, app_client):
+        """Kernel 0.6.0 removed the persona resource section (x-opal-snapshot.resources is now
+        profiles/rules/actions): a snapshot carrying a 'personas' section — e.g. written by a
+        v0.5.0 service — must fail unknown_section on load AND validate, with no mutation."""
+        snap = _save(app_client)["snapshot"]
+        snap["resources"]["personas"] = [{"persona_id": "p1", "name": "n", "enabled": True}]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
+        resp = _load(app_client, snapshot=snap, etag=etag)
+        assert resp.status_code == 422
+        detail = resp.json()["error"]["details"]
+        assert any(e["code"] == "unknown_section" and e["path"] == "resources.personas" for e in detail["errors"])
+
+        resp = app_client.post("/api/v1/config/validate", json={"snapshot": snap})
+        assert resp.status_code == 200 and resp.json()["valid"] is False
+        assert any(e["code"] == "unknown_section" for e in resp.json()["errors"])
+
+    def test_stored_personas_section_survives_config_load(self, app_client):
+        """H3 data protection: a config file with a stored personas: section still parses and
+        a snapshot load leaves those inert records on disk untouched (they are no longer a
+        resource section, so _apply_snapshot never writes them)."""
+        service = app_client.app.state.service
+        config_path = service.config.path
+        raw = config_path.read_text(encoding="utf-8")
+        assert "personas:" not in raw  # fixture baseline
+        config_path.write_text(
+            raw + "\npersonas:\n  - persona_id: legacy-bot\n    name: Legacy Bot\n    enabled: true\n",
+            encoding="utf-8",
+        )
+        assert service.config.reload_from_disk() is True
+        assert service.config.settings.personas[0].persona_id == "legacy-bot"
+
+        snap = _save(app_client)["snapshot"]
+        assert "personas" not in snap["resources"]  # emitted snapshots omit the retired section
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
+        assert _load(app_client, snapshot=snap, etag=etag).status_code == 200
+        assert service.config.settings.personas[0].persona_id == "legacy-bot"  # preserved verbatim
 
     def test_unknown_setting_key_rejected(self, app_client):
         snap = _save(app_client)["snapshot"]

@@ -1,6 +1,6 @@
 """``/api/v1/config``: kernel ``config save|load|validate`` (v0.1.0). Portable
 ``OpalConfigSnapshot`` envelopes carry flat setting-key overrides plus the declared
-resource sections (profiles/personas/rules/actions); history, sessions, runtime state,
+resource sections (profiles/rules/actions); history, sessions, runtime state,
 and secrets are never included. Loads are atomic full replacements under a mandatory
 ``If-Match`` revision; a failed validation or write leaves the live config intact."""
 
@@ -36,7 +36,6 @@ from opal_event.models import (
     ConfigSaveResult,
     ConfigSnapshot,
     ConfigValidation,
-    PersonaRead,
     Profile,
     Rule,
     ValidationIssue,
@@ -48,7 +47,7 @@ router = APIRouter(dependencies=[Depends(require_auth)])
 
 MANAGED_SNAPSHOT_NAME = "opal-bus.snapshot.json"
 
-_RESOURCE_MODELS = {"profiles": Profile, "personas": PersonaRead, "rules": Rule, "actions": Action}
+_RESOURCE_MODELS = {"profiles": Profile, "rules": Rule, "actions": Action}
 
 
 def _managed_path(config) -> Path:
@@ -78,7 +77,6 @@ def _build_snapshot(config) -> ConfigSnapshot:
         settings=_overrides_map(config),
         resources={
             "profiles": [p.model_dump(mode="json") for p in s.profiles],
-            "personas": [p.model_dump(mode="json") for p in s.personas],
             "rules": [r.model_dump(mode="json") for r in s.rules],
             "actions": [a.model_dump(mode="json") for a in s.actions],
         },
@@ -191,17 +189,6 @@ def _validate_snapshot(snapshot: ConfigSnapshot) -> tuple[list[ValidationIssue],
                         message=f"rule '{rule.id}' references unknown action '{action_id}'",
                     )
                 )
-    persona_ids: set[str] = set()
-    for i, persona in enumerate(parsed["personas"]):
-        if persona.persona_id in persona_ids:
-            errors.append(
-                ValidationIssue(
-                    code="duplicate_id",
-                    path=f"resources.personas[{i}].persona_id",
-                    message=f"duplicate persona id: {persona.persona_id}",
-                )
-            )
-        persona_ids.add(persona.persona_id)
     profile_ids: set[int] = set()
     profile_names: set[str] = set()
     for i, profile in enumerate(parsed["profiles"]):

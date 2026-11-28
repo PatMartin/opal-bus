@@ -58,7 +58,7 @@ export default function SnapshotPage() {
   }
 
   async function load(snapshot: ConfigSnapshot | null) {
-    if (!window.confirm("Load snapshot? This replaces all portable settings, rules, actions, personas and profiles."))
+    if (!window.confirm("Load snapshot? This replaces all portable settings, rules, actions and profiles."))
       return;
     setBusy(true);
     setError(null);
@@ -96,7 +96,7 @@ export default function SnapshotPage() {
       <div className="panel">
         <h3>Save</h3>
         <p className="muted">
-          Snapshots carry portable settings, profiles, personas, rules and actions — never secrets, history or runtime
+          Snapshots carry portable settings, profiles, rules and actions — never secrets, history or runtime
           state.
         </p>
         <button className="secondary" onClick={() => void saveManaged()}>
