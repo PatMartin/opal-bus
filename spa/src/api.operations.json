@@ -116,22 +116,22 @@
   },
   "opal_setting_list": {
     "method": "GET",
-    "path": "/api/v1/setting/",
+    "path": "/api/v1/config/setting/",
     "client": "getSettings"
   },
   "opal_setting_get": {
     "method": "GET",
-    "path": "/api/v1/setting/{key}",
+    "path": "/api/v1/config/setting/{key}",
     "client": "getSetting"
   },
   "opal_setting_put": {
     "method": "PUT",
-    "path": "/api/v1/setting/{key}",
+    "path": "/api/v1/config/setting/{key}",
     "client": "putSetting"
   },
   "opal_setting_delete": {
     "method": "DELETE",
-    "path": "/api/v1/setting/{key}",
+    "path": "/api/v1/config/setting/{key}",
     "client": "deleteSetting"
   },
   "opal_persona_list": {

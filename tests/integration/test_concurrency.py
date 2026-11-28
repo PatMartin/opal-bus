@@ -81,27 +81,27 @@ class TestSettingsConcurrency:
     """v0.1.0: the collection PATCH is retired; per-key PUT/DELETE carry the If-Match contract."""
 
     def test_collection_patch_is_retired(self, app_client):
-        resp = app_client.patch("/api/v1/setting/", json={"max_event_bytes": 500000})
+        resp = app_client.patch("/api/v1/config/setting/", json={"max_event_bytes": 500000})
         assert resp.status_code == 405
 
     def test_put_without_if_match_is_428(self, app_client):
-        resp = app_client.put("/api/v1/setting/max_event_bytes", json={"value": 500000})
+        resp = app_client.put("/api/v1/config/setting/max_event_bytes", json={"value": 500000})
         assert resp.status_code == 428
         assert resp.json()["error"]["code"] == "precondition_required"
 
     def test_put_with_stale_if_match_is_412(self, app_client):
-        resp = app_client.put("/api/v1/setting/max_event_bytes", json={"value": 500000}, headers={"If-Match": "stale"})
+        resp = app_client.put("/api/v1/config/setting/max_event_bytes", json={"value": 500000}, headers={"If-Match": "stale"})
         assert resp.status_code == 412
         assert resp.json()["error"]["code"] == "precondition_failed"
 
     def test_put_with_correct_if_match_succeeds(self, app_client):
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
-        resp = app_client.put("/api/v1/setting/max_event_bytes", json={"value": 500000}, headers={"If-Match": etag})
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
+        resp = app_client.put("/api/v1/config/setting/max_event_bytes", json={"value": 500000}, headers={"If-Match": etag})
         assert resp.status_code == 200
         assert resp.json()["value"] == 500000
 
     def test_put_one_key_preserves_siblings(self, app_client):
-        get_resp = app_client.get("/api/v1/setting/")
+        get_resp = app_client.get("/api/v1/config/setting/")
         assert get_resp.status_code == 200
         etag = get_resp.headers["etag"]
         original = get_resp.json()
@@ -109,14 +109,14 @@ class TestSettingsConcurrency:
         new_workers = original["execution.max_workers"] + 1
 
         put_resp = app_client.put(
-            "/api/v1/setting/execution.max_workers",
+            "/api/v1/config/setting/execution.max_workers",
             json={"value": new_workers},
             headers={"If-Match": etag},
         )
         assert put_resp.status_code == 200
         assert put_resp.json()["value"] == new_workers
 
-        refetched = app_client.get("/api/v1/setting/").json()
+        refetched = app_client.get("/api/v1/config/setting/").json()
         assert refetched["execution.max_workers"] == new_workers
         assert refetched["execution.queue_size"] == original_queue_size
         assert refetched["execution.default_timeout_seconds"] == original["execution.default_timeout_seconds"]
@@ -126,10 +126,10 @@ class TestSettingsConcurrency:
         broker = app_client.app.state.service.broker
         initial_broker_limit = broker.max_event_bytes
 
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         new_limit = 250000
         put_resp = app_client.put(
-            "/api/v1/setting/max_event_bytes",
+            "/api/v1/config/setting/max_event_bytes",
             json={"value": new_limit},
             headers={"If-Match": etag},
         )

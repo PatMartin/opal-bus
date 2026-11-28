@@ -82,7 +82,7 @@ def test_producer_denied_other_prefix(client):
 
 
 def test_producer_cannot_admin(client):
-    for method, url in (("GET", "/api/v1/action/"), ("GET", "/api/v1/execution/"), ("GET", "/api/v1/setting/")):
+    for method, url in (("GET", "/api/v1/action/"), ("GET", "/api/v1/execution/"), ("GET", "/api/v1/config/setting/")):
         assert client.request(method, url, headers=_auth(PRODUCER)).status_code == 403
     assert client.get("/api/v1/health/", headers=_auth(PRODUCER)).status_code == 200
 
@@ -124,7 +124,7 @@ def test_think_sees_only_own_receipts(client):
 
 
 def test_admin_full_surface(client):
-    assert client.get("/api/v1/setting/", headers=_auth(ADMIN)).status_code == 200
+    assert client.get("/api/v1/config/setting/", headers=_auth(ADMIN)).status_code == 200
     assert client.get("/api/v1/action/", headers=_auth(ADMIN)).status_code == 200
     assert client.post("/api/v1/event/", json={"topic": "any.topic", "data": {}}, headers=_auth(ADMIN)).status_code == 202
 

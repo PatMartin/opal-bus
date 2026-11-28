@@ -132,7 +132,7 @@ def app_client(config_path: Path):
 @pytest.fixture
 def revision(app_client):
     """Callable returning the live config-revision ETag for ``If-Match`` preconditions."""
-    return lambda: app_client.get("/api/v1/setting/").headers["etag"]
+    return lambda: app_client.get("/api/v1/config/setting/").headers["etag"]
 
 
 @pytest.fixture

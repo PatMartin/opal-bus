@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Opal Bus API
-  version: '0.5.0'
+  version: '0.6.0'
   description: 'REST management and HTTP event ingress for opal-bus-svc. API-first contract, release v1.
 
 
@@ -16,7 +16,7 @@ info:
     Configuration: YAML is authoritative and editable via REST and filesystem. Rules/actions/persistence/worker
     controls can activate without restart. Network listener endpoints, REST authorization settings, CURVE credentials
     and database location changes are saved but pending restart. Pending-restart state is observable through
-    health/readiness information. Filesystem changes must be watched, validated and activated atomically; invalid
+    service status. Filesystem changes must be watched, validated and activated atomically; invalid
     files leave last good configuration active and report reload errors. REST edits use optimistic revisions;
     if external edits race, respond 409 and do not overwrite.
 
@@ -52,12 +52,12 @@ info:
 
 
     OPAL shared conventions: /api/v1 prefix; trailing slash on collection roots; 201+Location for resource
-    creation; 204 for deletion; PATCH for partial updates; portable settings and configuration snapshot
+    creation; 204 for deletion; PATCH for partial updates; portable configuration snapshot
     endpoints. `config load` replaces the complete configuration atomically. Event publication and manual execution retain 202 for best-effort
     admission. This revision introduces breaking path changes from /v1.
 
 
-    On PATCH /api/v1/settings/, max_event_bytes maps to zeromq.max_event_bytes; portable persistence fields
+    In configuration snapshots, max_event_bytes maps to zeromq.max_event_bytes; portable persistence fields
     map to persistence excluding its database path. PATCH resources do not accept id or type replacement. Changes
     to HTTP or ZeroMQ listener addresses, authentication, keys, or SQLite path are only activated after restart.
 
@@ -77,9 +77,10 @@ info:
     are opaque 1..128-character printable ASCII tokens with no control/whitespace characters; client-supplied
     invalid values yield 422.
 
-    Standard health routes: /api/v1/health/, /api/v1/health/live, /api/v1/health/ready. Settings: GET
-    /api/v1/setting/ for the flat map plus GET, PUT and DELETE /api/v1/setting/{key} for individual
-    overrides; configuration snapshots via POST /api/v1/config/save, /config/load and /config/validate. Mutable configuration uses strong ETags and mandatory If-Match
+    Standard configuration snapshot routes: POST /api/v1/config/save, /config/load and
+    /config/validate. Standard settings routes under the configuration namespace:
+    GET /api/v1/config/setting/ for the flat map plus GET, PUT and
+    DELETE /api/v1/config/setting/{key} for individual overrides. Mutable configuration uses strong ETags and mandatory If-Match
     with 428 missing, 412 stale. For bounded configuration catalogs return full arrays (subject to explicit
     deployment caps); growing histories return bounded arrays in stable deterministic order and `limit`
     caps the returned items. Standard HTTP creation 201 Location, async admission 202, empty deletion
@@ -105,12 +106,8 @@ tags:
 - name: Operations
 - name: config
   description: Save, load, validate, and inspect portable module configuration.
-- name: persona
-  description: Manage named persona identities adopting the shared OPAL persona identifiers introduced by OPAL Say v1.6.0.
 - name: service
   description: Service process lifecycle (start, stop, log tail).
-- name: health
-  description: Service readiness and health information.
 - name: profiles
   description: 'Reusable namespaced configuration profiles; at most one is locally active.
     Bus declares no compartment fields today (`modules.opal-bus` is an explicit empty
@@ -1186,44 +1183,29 @@ paths:
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalTransactionIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalRequestIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalCausationIdParameter'
-  /api/v1/health/:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health'
   /api/v1/profile/:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profiles_collection'
   /api/v1/profile/{profile_id}:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_item'
   /api/v1/profile/{profile_id}/activate:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_activate'
-  /api/v1/setting/:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_collection'
-  /api/v1/setting/{key}:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_key'
   /api/v1/config/save:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/config_save'
   /api/v1/config/load:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/config_load'
   /api/v1/config/validate:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/config_validate'
-  /api/v1/health/live:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_live'
-  /api/v1/health/ready:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_ready'
+  /api/v1/config/setting/:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_collection'
+  /api/v1/config/setting/{key}:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_key'
   /api/v1/service/start:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_start'
   /api/v1/service/stop:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_stop'
   /api/v1/service/log:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_log'
-  /api/v1/persona/:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_collection'
-  /api/v1/persona/{persona_id}/validate:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_validate'
-  /api/v1/persona/{persona_id}:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_item'
 components:
-  parameters:
-    PersonaId:
-      $ref: './shared/opal_kernel.yaml#/components/parameters/OpalPersonaIdParameter'
   securitySchemes:
     BearerAuth: {$ref: './shared/opal_kernel.yaml#/components/securitySchemes/BearerAuth'}
   schemas:
@@ -1838,58 +1820,6 @@ components:
       description: Observed topic names; incomplete when persistence is off.
       items:
         type: string
-    Stats:
-      type: object
-      description: Counter snapshot since service start.
-      properties:
-        observed_events:
-          type: integer
-          minimum: 0
-        invalid_events:
-          type: integer
-          description: Events rejected by the internal observer as invalid.
-          minimum: 0
-        matched_events:
-          type: integer
-          minimum: 0
-        executions_completed:
-          type: integer
-          minimum: 0
-        executions_failed:
-          type: integer
-          minimum: 0
-        executions_dropped:
-          type: integer
-          minimum: 0
-        queue_depth:
-          type: integer
-          minimum: 0
-        active_workers:
-          type: integer
-          minimum: 0
-        rejected_publications:
-          type: integer
-          description: Publications rejected because the publisher queue was full.
-          minimum: 0
-        chain_depth_rejections:
-          type: integer
-          description: Observed events whose declared chain depth reached the configured limit and were refused rule dispatch.
-          minimum: 0
-        fanout_dropped:
-          type: integer
-          description: REST admissions whose best-effort ZeroMQ fan-out was lost to publisher-queue saturation (admission itself succeeded).
-          minimum: 0
-      additionalProperties: false
-      required:
-      - observed_events
-      - invalid_events
-      - matched_events
-      - executions_completed
-      - executions_failed
-      - executions_dropped
-      - queue_depth
-      - active_workers
-      - rejected_publications
     RulePatch:
       type: object
       description: Partial rule update. Omitted properties unchanged; arrays replace in entirety. Identifier
@@ -2194,8 +2124,8 @@ x-opal-authorization:
     settings:write:
       description: Change settings or load configuration snapshots.
       permits:
-      - PUT /api/v1/setting/{key}
-      - DELETE /api/v1/setting/{key}
+      - PUT /api/v1/config/setting/{key}
+      - DELETE /api/v1/config/setting/{key}
       - POST /api/v1/config/load
   principals:
     think:
@@ -2233,15 +2163,6 @@ x-opal-profile-namespace:
     schemas that validate it. Bus declares no profile-specific defaults; the
     compartment is an explicit empty closed schema that preserves the
     registered namespace for future fields. See docs/PROFILE_MIGRATION.md.
-x-opal-health-details:
-  version: '1.0'
-  description: >-
-    Module-defined members of OpalHealthReport.details. Bus reports its
-    event and execution counters under `stats` - the payload formerly
-    served by the retired /api/v1/stats/ route.
-  members:
-    stats:
-      $ref: '#/components/schemas/Stats'
 x-opal-snapshot:
   version: '1.0'
   module: opal-bus
@@ -2249,7 +2170,6 @@ x-opal-snapshot:
   - '1.0.0'
   resources:
   - profiles
-  - personas
   - rules
   - actions
   description: >-
@@ -2258,4 +2178,4 @@ x-opal-snapshot:
     `OpalConfigSnapshot` envelope and the declared `module` identity and resource
     sections; wrong-module, unsupported-version, and unknown-section snapshots are
     rejected. Snapshots carry persistent desired configuration only:
-    profiles, personas, rules, actions; never runtime history, sessions, streams, binaries, or secrets.
+    profiles, rules, actions; never runtime history, sessions, streams, binaries, or secrets.

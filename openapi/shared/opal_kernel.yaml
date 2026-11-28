@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: OPAL Suite Kernel
-  version: '0.5.0'
+  version: '0.6.0'
   description: 'Shared contract kernel for the OPAL suite (SUITE STANDARD v3.0.0).
 
 
@@ -14,9 +14,9 @@ info:
 
     Conventions encoded here: the four X-Opal-* correlation headers on every request and response; strong ETag +
     mandatory If-Match on mutable configuration (428 missing, 412 stale); 204 for empty deletion; 201 + Location
-    for creation; the OpalError envelope for all 4xx/5xx JSON bodies; and the standard health/settings/config/profiles/engines
-    route families. If-Match concurrency covers portable logical configuration only: `config load`, `config
-    setting set`, and `config setting remove` require it; runtime-data deletes (events, executions, failed
+    for creation; the OpalError envelope for all 4xx/5xx JSON bodies; and the standard settings/config/profiles/engines
+    route families. If-Match concurrency covers portable logical configuration only: `config load`, `config-setting
+    set`, and `config-setting remove` require it; runtime-data deletes (events, executions, failed
     utterances, sessions) are exempt by design; `config save` and `config validate` neither mutate live
     configuration nor bump the live revision, so they take no If-Match. Collections return bounded arrays;
     list endpoints that can grow unboundedly declare the `limit` query parameter (server caps apply); opaque cursors
@@ -57,71 +57,17 @@ x-opal-event-envelope:
     transaction_id, request_id, causation_id) and MUST ignore unknown metadata fields; producers may emit any metadata_schema_version
     without breaking the wire contract.
 x-opal-persona:
-  version: '1.0'
+  version: '2.0'
   description: >-
-    Portable OPAL persona contract. A persona is an identity with optional
-    per-service bindings. OPAL Think hosts the authoritative registry; every
-    service keeps full local CRUD for standalone operation, and the owner
-    record wins on conflict when a consumer is configured to reach it.
-  ownership:
-    authoritative_writer: OPAL Think
-    obtain: >-
-      Consumers resolve an unknown persona_id from
-      GET {owner_url}/api/v1/persona/{persona_id}, cache it with its ETag
-      (origin: owner), and revalidate on use. No owner_url means standalone:
-      local personas only.
-    conflict: owner record wins when owner_url is configured; local records are retained.
-  profiles_vs_personas:
-    profile: >-
-      A profile is a portable document of named presets: a `shared` section
-      plus one compartment per module (`modules.<module-id>`), stored locally
-      by each service. At most one profile is active per service at a time —
-      a local runtime/configuration selection, not part of the portable
-      payload; an empty local catalog is legal. The active profile's shared
-      values and the service's own compartment fill in any setting a request
-      leaves out. See `x-opal-profiles`.
-    persona: >-
-      A persona is an identity — who the user interacts with — that can carry
-      service-specific bindings (a Say voice, Think model/instructions). New
-      users pick a persona when they want a consistent character across
-      requests without repeating its bound settings.
-    difference: >-
-      Profiles change what a service does by default; personas change who the
-      service is for the user. They compose: the persona's bindings sit
-      between the selected profile and explicit request fields in resolution.
-  resolution:
-    order: explicit request field > persona binding > selected profile's module override > selected profile's shared value > service default
-    per_field: true
-  bindings:
-    voice_id: OPAL Say validates resolvability; other services treat it as an opaque nullable reference.
-    think: model/instructions binding lives in Think's service-local fields; Think validates.
-    validation: >-
-      POST /api/v1/persona/{persona_id}/validate reports that service's
-      binding resolvability, not a suite-wide verdict.
-  errors:
-    unknown_persona: 404 on read, 422 when referenced by a request
-    binding_unresolvable: 422 on use; /validate reports it without deleting the persona
-    disabled: 422/409 on use; record and bindings remain readable
-  examples:
-    think_only:
-      persona_id: amy
-      name: Amy
-      enabled: true
-      description: Persona with only a Think model/instructions binding (service-local fields).
-    say_only:
-      persona_id: vox
-      name: Vox
-      voice_id: en-gb-alan-low
-      enabled: true
-      description: Persona with only a Say voice binding.
-    combined:
-      persona_id: amy
-      name: Amy
-      description: Ops assistant.
-      voice_id: en-gb-alan-low
-      enabled: true
-      origin: owner
-      description_of_example: Think model + instructions plus a Say voice, synced from the owner.
+    A persona is simply a string. Modules that support personas accept the
+    `persona` request field (schema `OpalPersona`) and interpret the value to
+    trigger persona-specific behavior — for example a preferred voice in
+    OPAL Say or a character/model selection in OPAL Think. There is no
+    persona registry, record structure, or management surface in this
+    contract: interpretation, resolution, and rejection of unsupported
+    values are service-defined. The earlier structured persona contract
+    (registered records with per-service bindings, owner resolution, and
+    /api/v1/persona CRUD + validate routes) is deprecated and removed.
 x-opal-profiles:
   version: '1.0'
   description: >-
@@ -330,17 +276,6 @@ components:
         minimum: 1
         maximum: 1000
         default: 10
-    OpalPersonaIdParameter:
-      name: persona_id
-      in: path
-      required: true
-      description: Globally unique OPAL persona identifier.
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 200
-        pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
-      example: amy
   responses:
     BadRequest:
       description: Malformed request syntax or invalid parameter encoding.
@@ -565,105 +500,6 @@ components:
       - error
       additionalProperties: false
       description: Standard OPAL error envelope for all 4xx/5xx JSON responses.
-    OpalHealthProbe:
-      type: object
-      required:
-      - status
-      - ready
-      properties:
-        status:
-          type: string
-          enum:
-          - ok
-          - degraded
-          - unavailable
-        ready:
-          type: boolean
-        details:
-          type: object
-          additionalProperties: true
-        version:
-          type: string
-          description: Service implementation version; conditionally present.
-      additionalProperties: true
-    OpalHealthReport:
-      type: object
-      properties:
-        name:
-          type: string
-          description: Service implementation name.
-          example: opal-say-svc
-        version:
-          type: string
-          description: Service implementation (package) version.
-          example: 1.0.0
-        api_version:
-          type: string
-          description: OPAL API contract version.
-          example: v1
-        status:
-          type: string
-          enum:
-          - ok
-          - degraded
-          - error
-          description: Overall state using the canonical vocabulary. `degraded` and `error` reports still
-            return HTTP 200 whenever the report itself can be produced.
-        live:
-          type: boolean
-          description: True while the service process is alive. Carries the information the retired
-            `GET /api/v1/info/ping` route and `info ping`/`info live` commands used to report.
-        ready:
-          type: boolean
-          description: True when the service can perform useful work. May be false while `live` stays
-            true; the report still returns HTTP 200 whenever it is available.
-        details:
-          type: object
-          additionalProperties: true
-          description: 'Module-defined diagnostics, always present (empty object when a module reports no
-            extra diagnostics). Each module declares its known members via its `x-opal-health-details`
-            extension: `stats` carries opal-bus''s event and execution counters; `audio_devices` carries
-            opal-listen''s host input device list. Diagnostics that older revisions returned at the top
-            level (`engines`, `checks`, `components`, `metrics`, `models_available`, `broker_running`,
-            `database_ready`, `event`, `active_tasks`) now live under this object with their existing
-            meaning and access requirements.'
-        active_profile_id:
-          anyOf:
-          - type: string
-            minLength: 1
-          - type: 'null'
-          description: Locally active profile id, or null when no profile is active.
-        checked_at:
-          type: string
-          format: date-time
-          description: Time this report was assembled.
-        uptime_seconds:
-          type: number
-          minimum: 0
-        pending_restart:
-          anyOf:
-          - type: boolean
-          - type: array
-            items:
-              type: string
-          description: Restart-pending indicator (boolean) or list of pending fields (array); `pending_restart_fields`
-            is the canonical list form.
-        pending_restart_fields:
-          type: array
-          items:
-            type: string
-      required:
-      - name
-      - version
-      - api_version
-      - status
-      - live
-      - ready
-      - details
-      additionalProperties: true
-      description: Aggregate service health report - the single source for service identity, liveness,
-        readiness and diagnostics. Replaces the retired `GET /api/v1/info/` and `GET /api/v1/info/ping`
-        reports; module-defined diagnostics live under `details`.
     SettingRead:
       type: object
       properties:
@@ -828,7 +664,7 @@ components:
         resources:
           type: object
           additionalProperties: true
-          description: 'Module-owned declarative configuration sections (e.g. profiles, personas, engine
+          description: 'Module-owned declarative configuration sections (e.g. profiles, engine
             configurations, voices, wakewords, intents, slots, rules, actions, device definitions, peers,
             groups, sharing policies, orchestrator service definitions). `profiles` carries complete
             namespaced profile documents - every stored module compartment and the local `is_active`
@@ -1496,117 +1332,17 @@ components:
           description: Trailing log lines, oldest first; at most `lines` entries.
       additionalProperties: true
       description: Trailing lines of the service log file.
-    OpalPersonaCreate:
-      type: object
-      additionalProperties: false
-      required:
-      - persona_id
-      - name
-      properties:
-        persona_id:
-          type: string
-          minLength: 1
-          maxLength: 200
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
-          description: Globally unique OPAL persona identifier.
-          example: amy
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: Human-readable persona name.
-          example: Amy
-        description:
-          anyOf:
-          - type: string
-            maxLength: 1000
-          - type: 'null'
-          description: Optional human-readable description or character notes.
-        voice_id:
-          anyOf:
-          - type: string
-            minLength: 1
-          - type: 'null'
-          description: Optional OPAL Say voice identifier associated with this persona.
-          example: en-gb-alan-low
-        enabled:
-          type: boolean
-          default: true
-          description: Whether this persona may be selected.
-      example:
-        persona_id: amy
-        name: Amy
-        voice_id: en-gb-alan-low
-        enabled: true
-    OpalPersonaUpdate:
-      type: object
-      minProperties: 1
-      additionalProperties: false
-      description: Partial update to a persona.
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        description:
-          anyOf:
-          - type: string
-            maxLength: 1000
-          - type: 'null'
-        voice_id:
-          anyOf:
-          - type: string
-            minLength: 1
-          - type: 'null'
-          description: Rebind the persona to a different OPAL Say voice identifier.
-        enabled:
-          type: boolean
-    OpalPersonaRef:
+    OpalPersona:
       type: string
       minLength: 1
       maxLength: 200
       pattern: ^[A-Za-z0-9][A-Za-z0-9._-]*$
-    OpalPersonaRead:
-      type: object
-      required:
-      - persona_id
-      - name
-      - enabled
-      - created_at
-      - updated_at
-      properties:
-        persona_id:
-          type: string
-          description: Globally unique OPAL persona identifier.
-          example: amy
-        name:
-          type: string
-          example: Amy
-        description:
-          anyOf:
-          - type: string
-          - type: 'null'
-        voice_id:
-          anyOf:
-          - type: string
-          - type: 'null'
-          description: Optional OPAL Say voice identifier associated with this persona.
-        enabled:
-          type: boolean
-        origin:
-          type: string
-          enum: [local, owner]
-          default: local
-          description: >-
-            Provenance: `local` (authored here, standalone) or `owner` (synced
-            from the authoritative registry at OPAL Think). Optional and
-            additive; absent means `local`.
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
+      description: >-
+        Persona selector passed to a module as a plain string. The receiving
+        service interprets the value and applies any persona-specific
+        behavior it defines; the contract attaches no record structure,
+        registry, or resolution semantics to it. See `x-opal-persona`.
+      example: amy
   securitySchemes:
     BearerAuth:
       type: http
@@ -1615,227 +1351,6 @@ components:
       description: Optional on loopback deployments; required on non-loopback interfaces. Bearer credentials are
         configured via token_env. Correlation headers are transport context, never authorization credentials.
   pathItems:
-    health:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      get:
-        tags:
-        - health
-        summary: Service health report
-        operationId: opal_health_get
-        description: 'Aggregate health report for the service: identity (`name`, `version`, `api_version`),
-          overall `status`, `live`/`ready` flags and module-defined `details`. This is the single service
-          information surface - it replaces the retired `GET /api/v1/info/` and `GET /api/v1/info/ping`
-          reports. Returns HTTP 200 whenever the report is available, including when `ready` is false;
-          503 is used only when the report itself cannot be produced.'
-        responses:
-          '200':
-            description: Service health report.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalHealthReport'
-                examples:
-                  healthy:
-                    summary: Healthy module with module-defined details
-                    value:
-                      name: opal-say-svc
-                      version: 1.4.2
-                      api_version: v1
-                      status: ok
-                      live: true
-                      ready: true
-                      details:
-                        engines:
-                        - name: local-piper
-                          available: true
-                      checked_at: '2026-01-15T09:30:00Z'
-                      uptime_seconds: 8421.5
-                  live_not_ready:
-                    summary: Live but unready module (still HTTP 200)
-                    value:
-                      name: opal-think-svc
-                      version: 2.1.0
-                      api_version: v1
-                      status: degraded
-                      live: true
-                      ready: false
-                      details:
-                        components:
-                          model_registry:
-                            state: initializing
-                      checked_at: '2026-01-15T09:31:12Z'
-                      uptime_seconds: 41.0
-                  event_counters:
-                    summary: OPAL Bus counter diagnostics under details.stats
-                    value:
-                      name: opal-bus-svc
-                      version: 1.9.0
-                      api_version: v1
-                      status: ok
-                      live: true
-                      ready: true
-                      details:
-                        stats:
-                          observed_events: 120445
-                          matched_events: 8871
-                          executions_completed: 8650
-                          executions_failed: 3
-                          queue_depth: 0
-                          active_workers: 4
-                      checked_at: '2026-01-15T09:32:00Z'
-                      uptime_seconds: 51033.2
-                  listen_audio_devices:
-                    summary: OPAL Listen device diagnostics under details.audio_devices
-                    value:
-                      name: opal-listen-svc
-                      version: 1.7.1
-                      api_version: v1
-                      status: ok
-                      live: true
-                      ready: true
-                      details:
-                        audio_devices:
-                        - id: default
-                          name: Built-in Microphone
-                          channels: 1
-                          sample_rate: 16000
-                      checked_at: '2026-01-15T09:32:44Z'
-                      uptime_seconds: 30012.0
-                  minimal:
-                    summary: Module without extra diagnostics
-                    value:
-                      name: opal-look-yolo-svc
-                      version: 1.0.0
-                      api_version: v1
-                      status: ok
-                      live: true
-                      ready: true
-                      details: {}
-                      checked_at: '2026-01-15T09:33:10Z'
-                      uptime_seconds: 12.4
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '503':
-            $ref: '#/components/responses/ServiceUnavailable'
-    health_live:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      get:
-        tags:
-        - health
-        summary: Liveness probe
-        operationId: opal_health_live_get
-        description: 'Cheap liveness check for machine callers: the process is up and its minimal runtime
-          is reachable. This is the supported machine probe - it replaces the retired `GET /api/v1/info/ping`
-          for supervisors and load balancers. No CLI binding; use `service health` for the human-readable report.'
-        responses:
-          '200':
-            description: Health probe.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalHealthProbe'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '503':
-            description: Probe unavailable; status=unavailable and ready=false.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalHealthProbe'
-    health_ready:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      get:
-        tags:
-        - health
-        summary: Readiness probe
-        operationId: opal_health_ready_get
-        description: 'Readiness check for machine callers: the service can accept traffic because every
-          required dependency is initialized and reachable. No CLI binding; use `service health` for the
-          human-readable report.'
-        responses:
-          '200':
-            description: Health probe.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalHealthProbe'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '503':
-            description: Probe unavailable; status=unavailable and ready=false.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalHealthProbe'
     settings_collection:
       parameters:
       - $ref: '#/components/parameters/OpalSessionIdParameter'
@@ -2073,9 +1588,8 @@ components:
           the revision check and all changes apply in one atomic unit. Loading executes no actions,
           starts no pipelines, downloads no models, and restarts no process; supported live settings
           activate and restart-only fields are reported in `pending_restart_fields`. Loading never
-          overwrites the managed snapshot with pre-load live state, and never mutates another module or
-          the authoritative persona registry (restored owner-linked records remain subject to the
-          owner-resolution policy). Strong If-Match is mandatory: 428 when missing, 412 when stale.'
+          overwrites the managed snapshot with pre-load live state, and never mutates another module.
+          Strong If-Match is mandatory: 428 when missing, 412 when stale.'
         parameters:
         - $ref: '#/components/parameters/IfMatch'
         requestBody:
@@ -2551,279 +2065,6 @@ components:
             $ref: '#/components/responses/UnprocessableEntity'
           '428':
             $ref: '#/components/responses/PreconditionRequired'
-    persona_collection:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      get:
-        tags:
-        - persona
-        summary: List personas
-        operationId: opal_persona_list
-        description: 'List the personas registered in this service''s local catalog. A persona is a
-          named identity that binds an OPAL Say voice (and, in future contract versions,
-          per-service fragments for sister services) so requests can select a consistent identity
-          by `persona_id`. Returns the complete bounded collection; pagination is not supported.
-          The optional `enabled` query parameter filters by enabled state; omission returns the
-          unfiltered catalog.'
-        parameters:
-        - name: enabled
-          in: query
-          required: false
-          description: If supplied, filter by enabled state.
-          schema:
-            type: boolean
-        responses:
-          '200':
-            description: Registered personas.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-              ETag:
-                $ref: '#/components/headers/ETag'
-            content:
-              application/json:
-                schema:
-                  type: array
-                  items:
-                    $ref: '#/components/schemas/OpalPersonaRead'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-      post:
-        tags:
-        - persona
-        summary: Create persona
-        operationId: opal_persona_create
-        description: 'Register a persona in the receiving service''s local catalog. OPAL Think hosts
-          the authoritative registry (see `x-opal-persona`); every service accepts local creation
-          for standalone operation and owner records win on conflict where an owner is configured.
-          Referenced bindings SHOULD resolve locally: opal-say rejects an unregistered `voice_id`
-          with 404; services without resolvable bindings treat the reference as opaque. Strong
-          If-Match on the current catalog revision is mandatory; a missing precondition is 428 and
-          a stale revision is 412.'
-        parameters:
-        - $ref: '#/components/parameters/IfMatch'
-        requestBody:
-          required: true
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OpalPersonaCreate'
-        responses:
-          '201':
-            description: Persona created.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-              ETag:
-                $ref: '#/components/headers/ETag'
-              Location:
-                $ref: '#/components/headers/Location'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalPersonaRead'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '409':
-            $ref: '#/components/responses/Conflict'
-          '412':
-            $ref: '#/components/responses/PreconditionFailed'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '428':
-            $ref: '#/components/responses/PreconditionRequired'
-    persona_item:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      - $ref: '#/components/parameters/OpalPersonaIdParameter'
-      get:
-        tags:
-        - persona
-        summary: Get persona
-        operationId: opal_persona_get
-        description: 'Return one persona record from the local catalog. Consumers configured with
-          an owner resolve unknown personas against the authoritative registry and revalidate the
-          cached ETag (see `x-opal-persona`).'
-        responses:
-          '200':
-            description: Persona record.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-              ETag:
-                $ref: '#/components/headers/ETag'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalPersonaRead'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-      patch:
-        tags:
-        - persona
-        summary: Update persona
-        operationId: opal_persona_patch
-        description: 'Partially update one local persona record under the `OpalPersonaUpdate` rules:
-          field-wise merge, `null` clears a nullable field, atomic application. Strong If-Match is
-          mandatory. 409 reports a conflicting update - for example a binding change published by
-          opal-say that conflicts with its registry state.'
-        parameters:
-        - $ref: '#/components/parameters/IfMatch'
-        requestBody:
-          required: true
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OpalPersonaUpdate'
-        responses:
-          '200':
-            description: Updated persona.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-              ETag:
-                $ref: '#/components/headers/ETag'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalPersonaRead'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '409':
-            $ref: '#/components/responses/Conflict'
-          '412':
-            $ref: '#/components/responses/PreconditionFailed'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '428':
-            $ref: '#/components/responses/PreconditionRequired'
-      delete:
-        tags:
-        - persona
-        summary: Delete persona
-        operationId: opal_persona_delete
-        description: 'Delete this service''s local copy of one persona record; other services''
-          catalogs are unaffected. Returns a bodyless 204. Strong If-Match is mandatory.'
-        parameters:
-        - $ref: '#/components/parameters/IfMatch'
-        responses:
-          '204':
-            description: Persona deleted.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-              ETag:
-                $ref: '#/components/headers/ETag'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '409':
-            $ref: '#/components/responses/Conflict'
-          '412':
-            $ref: '#/components/responses/PreconditionFailed'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
-          '428':
-            $ref: '#/components/responses/PreconditionRequired'
-    persona_validate:
-      parameters:
-      - $ref: '#/components/parameters/OpalSessionIdParameter'
-      - $ref: '#/components/parameters/OpalTransactionIdParameter'
-      - $ref: '#/components/parameters/OpalRequestIdParameter'
-      - $ref: '#/components/parameters/OpalCausationIdParameter'
-      - $ref: '#/components/parameters/OpalPersonaIdParameter'
-      post:
-        tags:
-        - persona
-        summary: Validate persona
-        operationId: opal_persona_validate
-        description: 'Evaluate one local persona record against the receiving service''s rules and
-          return an `OpalValidationReport`. Read-only and service-local: no state changes. Each
-          service validates the bindings it understands - opal-say checks voice and engine
-          compatibility, opal-think checks its service-local model and instruction bindings,
-          opal-look and opal-look-yolo validate the registered identity and enabled state; foreign
-          bindings are opaque references. 404 means no such record; 422 reports invalid input.'
-        responses:
-          '200':
-            description: Validation report for the persona.
-            headers:
-              X-Opal-Session-Id:
-                $ref: '#/components/headers/OpalSessionIdHeader'
-              X-Opal-Transaction-Id:
-                $ref: '#/components/headers/OpalTransactionIdHeader'
-              X-Opal-Request-Id:
-                $ref: '#/components/headers/OpalRequestIdHeader'
-              X-Opal-Causation-Id:
-                $ref: '#/components/headers/OpalCausationIdHeader'
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/OpalValidationReport'
-          '401':
-            $ref: '#/components/responses/Unauthorized'
-          '403':
-            $ref: '#/components/responses/Forbidden'
-          '404':
-            $ref: '#/components/responses/NotFound'
-          '422':
-            $ref: '#/components/responses/UnprocessableEntity'
     service_start:
       parameters:
       - $ref: '#/components/parameters/OpalSessionIdParameter'
@@ -2838,8 +2079,7 @@ components:
         description: 'Start the service''s server process in the background and return immediately. Server output
           is written to `logs/opal_<service>.log`; the log file is overwritten by default unless `append` is
           requested. If another server process is already running it is terminated before the new one is launched,
-          so `start` doubles as restart. The response reports the launched process; readiness is reported separately
-          by `/api/v1/health/ready`.'
+          so `start` doubles as restart. The response reports the launched process.'
         requestBody:
           required: false
           content:

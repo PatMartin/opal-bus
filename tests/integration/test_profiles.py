@@ -115,7 +115,7 @@ class TestProfileActivation:
         assert _create(app_client, {"name": "fast"}, etag).status_code == 201
         etag = app_client.get("/api/v1/profile/").headers["etag"]
         assert _create(app_client, {"name": "lean"}, etag).status_code == 201
-        settings_before = app_client.get("/api/v1/setting/").json()
+        settings_before = app_client.get("/api/v1/config/setting/").json()
 
         etag = app_client.get("/api/v1/profile/").headers["etag"]
         resp = app_client.post("/api/v1/profile/1/activate", headers={"If-Match": etag})
@@ -123,7 +123,7 @@ class TestProfileActivation:
         profiles = app_client.get("/api/v1/profile/").json()
         assert [p["is_active"] for p in profiles] == [True, False]
         # v3: the opal-bus compartment is empty; activation applies no live settings
-        assert app_client.get("/api/v1/setting/").json() == settings_before
+        assert app_client.get("/api/v1/config/setting/").json() == settings_before
 
         etag = app_client.get("/api/v1/profile/").headers["etag"]
         app_client.post("/api/v1/profile/2/activate", headers={"If-Match": etag})

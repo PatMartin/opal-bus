@@ -531,7 +531,7 @@ class ZeroMqSettings(Strict):
     publishers: str = "tcp://127.0.0.1:5555"
     subscribers: str = "tcp://127.0.0.1:5556"
     # Contract note: the OpenAPI schema marks this `const: 1048576`, but the kernel settings
-    # surface allows PUT /api/v1/setting/max_event_bytes (1..1048576) which maps onto this field.
+    # surface allows PUT /api/v1/config/setting/max_event_bytes (1..1048576) which maps onto this field.
     # A rigid literal would make that operation non-functional, so 1048576 is the ceiling.
     max_event_bytes: Annotated[int, Field(ge=1, le=MAX_EVENT_BYTES)] = MAX_EVENT_BYTES
     curve: CurveSettings = Field(default_factory=CurveSettings)

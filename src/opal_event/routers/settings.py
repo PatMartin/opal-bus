@@ -1,4 +1,4 @@
-"""``/api/v1/setting``: portable, non-secret live-adjustable settings (execution, persistence
+"""``/api/v1/config/setting``: portable, non-secret live-adjustable settings (execution, persistence
 subset, max_event_bytes). v0.1.0: the collection is a flat ``OpalSettingsMap`` (GET only —
 the collection PATCH is retired); individual overrides use GET/PUT/DELETE ``/setting/{key}``
 with the kernel ``SettingRead`` record (effective/configured/default + provenance). Network
@@ -50,7 +50,7 @@ def _portable_map(settings) -> dict:
     return m
 
 
-@router.get("/api/v1/setting/")
+@router.get("/api/v1/config/setting/")
 def get_settings(response: Response, config=Depends(get_config)):
     """Kernel ``OpalSettingsMap``: complete flat map of registered keys to effective values."""
     response.headers["ETag"] = config.revision
@@ -94,24 +94,24 @@ def _set_key(config, key: str, value, if_match: str):
         raise PreconditionFailedError(str(exc)) from exc
 
 
-@router.get("/api/v1/setting/{key}", response_model=SettingRead)
+@router.get("/api/v1/config/setting/{key}", response_model=SettingRead)
 def get_setting(key: str, config=Depends(get_config)):
     return _setting_read(key, config.settings, config.raw_at_load)
 
 
-@router.put("/api/v1/setting/{key}", response_model=SettingRead)
+@router.put("/api/v1/config/setting/{key}", response_model=SettingRead)
 def put_setting(key: str, body: SettingUpdate, config=Depends(get_config), if_match: str | None = Header(default=None)):
     if if_match is None:
-        raise PreconditionRequiredError("If-Match header (from GET /api/v1/setting/) is required for this update")
+        raise PreconditionRequiredError("If-Match header (from GET /api/v1/config/setting/) is required for this update")
     return _setting_read(key, _set_key(config, key, body.value, if_match), config.raw_at_load)
 
 
-@router.delete("/api/v1/setting/{key}", status_code=204)
+@router.delete("/api/v1/config/setting/{key}", status_code=204)
 def delete_setting(key: str, config=Depends(get_config), if_match: str | None = Header(default=None)):
     """Delete the persistent override for one registered key (kernel ``opal_setting_delete``):
     204 even when no override exists; the effective value falls back to the registered default."""
     if if_match is None:
-        raise PreconditionRequiredError("If-Match header (from GET /api/v1/setting/) is required for this update")
+        raise PreconditionRequiredError("If-Match header (from GET /api/v1/config/setting/) is required for this update")
     section, field = _key_parts(key)
     _setting_read(key, config.settings, config.raw_at_load)  # 404 unknown key
 

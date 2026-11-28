@@ -401,18 +401,18 @@ def t_action_delete():
 
 
 def t_settings_get_and_put():
-    r = CLIENT.get("/api/v1/setting/")
+    r = CLIENT.get("/api/v1/config/setting/")
     check(r.status_code == 200, f"settings -> {r.status_code}")
     body = r.json()
     check("max_event_bytes" in body, f"portable key missing: {list(body)[:8]}")
     check(not any(k in body for k in ("zmq", "auth", "database")), f"non-portable keys leaked: {list(body)}")
     etag = r.headers.get("etag")
     check(etag, "settings missing ETag")
-    r0 = CLIENT.patch("/api/v1/setting/", json={"max_event_bytes": body["max_event_bytes"]}, headers={"If-Match": etag})
+    r0 = CLIENT.patch("/api/v1/config/setting/", json={"max_event_bytes": body["max_event_bytes"]}, headers={"If-Match": etag})
     check(r0.status_code in (404, 405), f"collection PATCH retired, got {r0.status_code} (want 404/405)")
-    r2 = CLIENT.put("/api/v1/setting/max_event_bytes", json={"value": body["max_event_bytes"]})
+    r2 = CLIENT.put("/api/v1/config/setting/max_event_bytes", json={"value": body["max_event_bytes"]})
     check(r2.status_code == 428, f"setting PUT w/o If-Match -> {r2.status_code} (want 428)")
-    r3 = CLIENT.put("/api/v1/setting/max_event_bytes", json={"value": body["max_event_bytes"]}, headers={"If-Match": etag})
+    r3 = CLIENT.put("/api/v1/config/setting/max_event_bytes", json={"value": body["max_event_bytes"]}, headers={"If-Match": etag})
     check(r3.status_code == 200, f"setting PUT -> {r3.status_code}")
     rec = r3.json()
     check("configured_value" in rec and "has_override" in rec, f"SettingRead shape: {list(rec)}")
@@ -430,7 +430,7 @@ def t_config_snapshot_save_validate_load():
     check(v.status_code == 200 and v.json()["valid"] is True, f"validate -> {v.status_code} {v.text[:200]}")
     r2 = CLIENT.post("/api/v1/config/load", json={"snapshot": snap})
     check(r2.status_code == 428, f"load w/o If-Match -> {r2.status_code} (want 428)")
-    etag = CLIENT.get("/api/v1/setting/").headers["etag"]
+    etag = CLIENT.get("/api/v1/config/setting/").headers["etag"]
     r3 = CLIENT.post("/api/v1/config/load", json={"snapshot": snap}, headers={"If-Match": etag})
     check(r3.status_code == 200 and r3.json()["applied"] is True, f"load -> {r3.status_code} {r3.text[:200]}")
 
@@ -461,7 +461,7 @@ def t_profiles():
 def t_managed_snapshot_roundtrip():
     r = CLIENT.post("/api/v1/config/save", json={"destination": "managed"})
     check(r.status_code == 200 and r.json()["managed"] is True, f"managed save -> {r.status_code} {r.text[:200]}")
-    etag = CLIENT.get("/api/v1/setting/").headers["etag"]
+    etag = CLIENT.get("/api/v1/config/setting/").headers["etag"]
     r2 = CLIENT.post("/api/v1/config/load", json={}, headers={"If-Match": etag})
     check(r2.status_code == 200 and r2.json()["applied"] is True, f"managed load -> {r2.status_code} {r2.text[:200]}")
 
@@ -516,7 +516,7 @@ def t_e2e_pipeline():
     r2 = CLIENT.post("/api/v1/event/", json={"topic": f"{TOPIC_BASE}.e2e.go", "data": {"person": False}})
     check(r2.status_code == 202, "non-match publish failed")
     eid2 = r2.json()["id"]
-    if CLIENT.get("/api/v1/setting/").json().get("persistence.event_mode") == "all":
+    if CLIENT.get("/api/v1/config/setting/").json().get("persistence.event_mode") == "all":
         poll_until(lambda: CLIENT.get(f"/api/v1/event/{eid2}").status_code == 200, "non-matching event persisted")
     else:
         time.sleep(2)  # no persistence signal for unmatched events; best-effort wait

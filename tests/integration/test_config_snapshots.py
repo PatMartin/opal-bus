@@ -29,12 +29,12 @@ class TestConfigSave:
 
     def test_save_managed_then_load_omitted_snapshot(self, app_client):
         assert _save(app_client, "managed")["managed"] is True
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         resp = _load(app_client, etag=etag)
         assert resp.status_code == 200 and resp.json()["applied"] is True
 
     def test_load_managed_missing_is_404(self, app_client):
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, etag=etag).status_code == 404
 
 
@@ -45,7 +45,7 @@ class TestConfigLoad:
         assert _load(app_client, snapshot=snap, etag="definitely-stale").status_code == 412
 
     def test_explicit_null_snapshot_invalid(self, app_client):
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, etag=etag, body={"snapshot": None}).status_code == 422
 
     def test_save_edit_load_restores_atomically(self, app_client):
@@ -54,18 +54,18 @@ class TestConfigLoad:
         etag = app_client.get("/api/v1/rule/").headers["etag"]
         rule = {"id": "r1", "enabled": True, "topic": "t", "conditions": [], "actions": []}
         assert app_client.post("/api/v1/rule/", json=rule, headers={"If-Match": etag}).status_code == 201
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert (
-            app_client.put("/api/v1/setting/execution.queue_size", json={"value": 321}, headers={"If-Match": etag}).status_code
+            app_client.put("/api/v1/config/setting/execution.queue_size", json={"value": 321}, headers={"If-Match": etag}).status_code
             == 200
         )
 
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         resp = _load(app_client, snapshot=snap, etag=etag)
         assert resp.status_code == 200 and resp.json()["applied"] is True
         assert app_client.get("/api/v1/rule/r1").status_code == 404
         # the fixture YAML persists queue_size=10, so the snapshot restores that override
-        rec = app_client.get("/api/v1/setting/execution.queue_size").json()
+        rec = app_client.get("/api/v1/config/setting/execution.queue_size").json()
         assert rec["value"] == 10 and rec["has_override"] is True
 
     def test_failed_load_preserves_prior_config(self, app_client):
@@ -75,13 +75,13 @@ class TestConfigLoad:
 
         bad = _save(app_client)["snapshot"]
         bad["module"] = "opal-other"
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, snapshot=bad, etag=etag).status_code == 422
         assert app_client.get("/api/v1/rule/keep").status_code == 200
 
         bad2 = _save(app_client)["snapshot"]
         bad2["resources"]["mystery"] = []
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, snapshot=bad2, etag=etag).status_code == 422
         assert app_client.get("/api/v1/rule/keep").status_code == 200
 
@@ -94,7 +94,7 @@ class TestConfigLoad:
 
         legacy = _save(app_client)["snapshot"]
         legacy["module"] = "opal-event"  # previous module identity
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         resp = _load(app_client, snapshot=legacy, etag=etag)
         assert resp.status_code == 422
         assert resp.json()["error"]["code"] == "unprocessable_entity"
@@ -109,7 +109,7 @@ class TestConfigLoad:
     def test_unknown_setting_key_rejected(self, app_client):
         snap = _save(app_client)["snapshot"]
         snap["settings"]["nope.key"] = 1
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, snapshot=snap, etag=etag).status_code == 422
 
     def test_load_profiles_round_trip(self, app_client):
@@ -117,7 +117,7 @@ class TestConfigLoad:
         app_client.post("/api/v1/profile/", json={"name": "p1"}, headers={"If-Match": etag})
         snap = _save(app_client)["snapshot"]
         assert snap["resources"]["profiles"][0]["name"] == "p1"
-        etag = app_client.get("/api/v1/setting/").headers["etag"]
+        etag = app_client.get("/api/v1/config/setting/").headers["etag"]
         assert _load(app_client, snapshot=snap, etag=etag).status_code == 200
         assert app_client.get("/api/v1/profile/1").json()["name"] == "p1"
 
@@ -137,10 +137,10 @@ class TestConfigValidate:
         assert any(w["code"] == "dangling_reference" for w in body["warnings"])
 
     def test_validate_does_not_mutate(self, app_client):
-        rev_before = app_client.get("/api/v1/setting/").headers["etag"]
+        rev_before = app_client.get("/api/v1/config/setting/").headers["etag"]
         bad = _save(app_client)["snapshot"]
         bad["module"] = "opal-other"
         resp = app_client.post("/api/v1/config/validate", json={"snapshot": bad})
         assert resp.status_code == 200 and resp.json()["valid"] is False
         assert resp.json()["errors"][0]["code"] == "wrong_module"
-        assert app_client.get("/api/v1/setting/").headers["etag"] == rev_before
+        assert app_client.get("/api/v1/config/setting/").headers["etag"] == rev_before
