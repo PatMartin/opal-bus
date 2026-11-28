@@ -21,7 +21,7 @@ OPAL Bus is deliberately practical:
 - **Publish once, let interested services listen.** ZeroMQ XSUB/XPUB provides a lightweight topic-based bus.
 - **Express behavior as data.** Match an exact topic or a `prefix.*` pattern, optionally with conditions on JSON fields.
 - **Choose your action.** Launch a registered executable/script, call an allowlisted HTTP endpoint, or invoke a Python plugin.
-- **See what happened.** Inspect event history, rule tests, execution results, health, and counters.
+- **See what happened.** Inspect event history, rule tests, and execution results.
 - **Operate it your way.** REST-first FastAPI service, a Typer CLI, and a browser-based SPA all work with the same API.
 - **Keep the brakes.** Bounded workers and queues, timeouts, restricted HTTP destinations, and no automatic retries.
 
@@ -81,9 +81,9 @@ The install gives you **three commands**:
 | `opal bus ...` | Unified OPAL Typer command group |
 | `opal-bus ...` | Shorter alias for the same Bus CLI |
 
-The Python package and the OpenAPI contract are both at **0.5.0** (`pyproject.toml` for the distribution, `openapi/opal_bus_v0.5.0.yaml` for the REST contract).
+The Python package and the OpenAPI contract are both at **0.6.0** (`pyproject.toml` for the distribution, `openapi/opal_bus_v0.6.0.yaml` for the REST contract).
 
-`openapi/opal_bus_v0.5.0.yaml` is the authoritative contract, with `openapi/shared/opal_kernel.yaml` as the shared OPAL suite kernel. It exposes `/api/v1/profile/` (named presets of portable settings; activation applies a profile to live config atomically, one active at a time), `/api/v1/config/save|load|validate` (portable configuration snapshots), and service process lifecycle (`/api/v1/service/start|stop|log`, pidfile-tracked with start-as-restart). Personas read back an `origin` field (`local`|`owner`).
+`openapi/opal_bus_v0.6.0.yaml` is the authoritative contract, with `openapi/shared/opal_kernel.yaml` as the shared OPAL suite kernel. It exposes `/api/v1/profile/` (named presets of portable settings; activation applies a profile to live config atomically, one active at a time), `/api/v1/config/save|load|validate` (portable configuration snapshots), and service process lifecycle (`/api/v1/service/start|stop|log`, pidfile-tracked with start-as-restart).
 
 ### 2. Create your configuration file
 
@@ -178,12 +178,11 @@ Only `persistence.database` is strictly required—everything else falls back to
 opal-bus-svc --config config/opal_event.yaml --log-level info
 ~~~
 
-Keep that terminal open. In a **second terminal**, activate the virtual environment from the repository directory and check readiness (ready means the broker *and* database are up):
+Keep that terminal open. In a **second terminal**, activate the virtual environment from the repository directory and check that it answers:
 
 ~~~bash
 source .venv/bin/activate
-opal bus service health
-opal bus service health --ready
+opal bus event topics
 opal bus rules list
 ~~~
 
@@ -208,7 +207,7 @@ opal bus event publish workshop.hello \
   --source quickstart
 
 opal bus event list --topic workshop.hello
-opal bus service health
+opal bus event topics
 ~~~
 
 The starter configuration stores observed events (`persistence.event_mode: all`). Event delivery and observation are asynchronous, so history may not appear instantly.
@@ -300,14 +299,7 @@ opal
     │   ├── remove PROFILE_ID                   [--if-match ETAG]
     │   └── activate PROFILE_ID                 [--if-match ETAG]
     │
-    ├── personas                                named automation identities
-    │   ├── list                                [--enabled]
-    │   ├── get PERSONA_ID · validate PERSONA_ID
-    │   ├── create · update PERSONA_ID          [--json JSON | --file PATH | stdin]
-    │   └── delete PERSONA_ID                   [--if-match ETAG]
-    │
     ├── service                                 manage the local opal-bus-svc
-    │   ├── health                              [--live | --ready]
     │   ├── start                               restart/start the managed server
     │   │                                       [--config PATH] [--append]
     │   ├── stop
@@ -353,10 +345,10 @@ export OPAL_EVENT_API_URL=http://127.0.0.1:8080
 # Only set a token if REST bearer authentication is enabled:
 # export OPAL_EVENT_API_TOKEN='your-token'
 
-opal bus service health
+opal bus event topics
 
 # Or override the endpoint for one call:
-opal bus --api-url http://127.0.0.1:8080 --timeout 10 service health
+opal bus --api-url http://127.0.0.1:8080 --timeout 10 event topics
 
 # Use raw JSON output when scripting:
 opal bus --json rules list
@@ -610,9 +602,8 @@ opal bus executions list --action-id announce_person
 opal bus executions get EXECUTION_ID
 
 # Operational view
-opal bus service health
-opal bus service health --live
-opal bus service health --ready
+opal bus event topics
+opal bus service log
 opal bus config setting list
 ~~~
 
@@ -714,7 +705,7 @@ The ZeroMQ proxy forwards messages as a best-effort transport. The internal obse
 
 ### REST-first by design
 
-The [OpenAPI contract](openapi/opal_bus_v0.5.0.yaml) describes the interface. The CLI and SPA are API clients—not independent implementations of business logic. You can use Swagger UI at `/docs`, or build another client against the same API.
+The [OpenAPI contract](openapi/opal_bus_v0.6.0.yaml) describes the interface. The CLI and SPA are API clients—not independent implementations of business logic. You can use Swagger UI at `/docs`, or build another client against the same API.
 
 | Interface | Role |
 | --- | --- |
@@ -723,11 +714,10 @@ The [OpenAPI contract](openapi/opal_bus_v0.5.0.yaml) describes the interface. Th
 | `/api/v1/rule/` | Manage and test rules |
 | `/api/v1/action/` | Manage and manually execute actions |
 | `/api/v1/execution/` | Inspect execution history |
-| `/api/v1/setting/` | Read/update portable settings |
+| `/api/v1/config/setting/` | Read/update portable settings |
 | `/api/v1/config/save`, `load`, `validate` | Portable configuration snapshots |
 | `/api/v1/profile/` | Named setting profiles |
 | `/api/v1/service/*` | Managed service lifecycle and logs |
-| `/api/v1/health/` | Operational health, readiness, and counters |
 
 ### If you publish or subscribe over raw ZeroMQ
 
@@ -838,7 +828,7 @@ opal-bus/
 ├── README.md                      this guide
 ├── LICENSE                        Apache-2.0
 ├── pyproject.toml                 package + CLI entry points
-├── openapi/opal_bus_v0.5.0.yaml  OpenAPI contract (+ shared/opal_kernel.yaml)
+├── openapi/opal_bus_v0.6.0.yaml  OpenAPI contract (+ shared/opal_kernel.yaml)
 ├── .env.example                   annotated dotenv template
 ├── config/opal_event.yaml         your config (gitignored—see installation step 2)
 ├── examples/                      sample JSON payloads
@@ -864,7 +854,7 @@ opal-bus/
 - [CLI reference](docs/CLI.md)—every command, option, and payload in detail
 - [Cookbook](docs/COOKBOOK.md)—standalone one-liners plus OPAL suite integration recipes
 - [User guide](docs/USER_GUIDE.md)—deployment, security, REST usage, and operations
-- [OpenAPI contract](openapi/opal_bus_v0.5.0.yaml)—the authoritative REST interface (shared kernel: `openapi/shared/opal_kernel.yaml`)
+- [OpenAPI contract](openapi/opal_bus_v0.6.0.yaml)—the authoritative REST interface (shared kernel: `openapi/shared/opal_kernel.yaml`)
 - [ZeroMQ wire protocol](specs/zeromq_protocol.md)—framing, delivery semantics, raw PUB/SUB examples
 - [Interactive API docs](http://127.0.0.1:8080/docs)—Swagger UI, while the service is running
 
