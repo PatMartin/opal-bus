@@ -32,7 +32,7 @@ executions_app = typer.Typer(help="Inspect action execution history.", no_args_i
 service_app = typer.Typer(help="Run the local opal-bus-svc process.", no_args_is_help=True)
 profiles_app = typer.Typer(help="Manage namespaced profiles (shared + module compartments).", no_args_is_help=True)
 events_app = typer.Typer(help="Stored events: publish, list, inspect, and remove.", no_args_is_help=True)
-# Canonical spellings: `config setting <verb>` (kernel 0.5.0 retired the x-opal-cli binding table).
+# Canonical spellings: `config setting <verb>` (kernel 0.6.0 retired the x-opal-cli binding table).
 config_app = typer.Typer(help="Configuration resources.", no_args_is_help=True)
 config_setting_app = typer.Typer(help="Service-wide portable settings.", no_args_is_help=True)
 config_app.add_typer(config_setting_app, name="setting")
@@ -637,7 +637,7 @@ def command_tree(
 
 
 # -- `opal bus config setting` (established canonical spellings) ---------------------------------
-# Kernel 0.5.0 retired the x-opal-cli binding table; the spellings are kept as the module's
+# Kernel 0.6.0 retired the x-opal-cli binding table; the spellings are kept as the module's
 # canonical surface: `config setting list|show|set|remove` with `--name` bound to the {key} path
 # parameter. The retired collection PATCH, `config setting update|patch`, and the flat
 # `setting`/`settings` groups stay removed.

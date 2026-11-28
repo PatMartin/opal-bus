@@ -1,4 +1,4 @@
-"""``/api/v1/config`` snapshots (v0.5.0): save (managed/response destinations), atomic
+"""``/api/v1/config`` snapshots (v0.6.0): save (managed/response destinations), atomic
 load under mandatory If-Match (428/412), non-mutating validate, module/format guards,
 and atomic recovery — a failed load preserves the prior configuration."""
 

@@ -1,4 +1,4 @@
-"""Pydantic models mirroring the schemas in ``openapi/opal_bus_v0.5.0.yaml``.
+"""Pydantic models mirroring the schemas in ``openapi/opal_bus_v0.6.0.yaml``.
 
 Field names, types, constraints, and ``additionalProperties: false`` semantics are kept in lock-step with the
 OpenAPI contract. The contract is authoritative; do not add fields here that are not present there.
@@ -648,7 +648,7 @@ class Settings(Strict):
 
 
 # --------------------------------------------------------------------------------------
-# Configuration snapshots (v0.5.0 kernel ``config`` tag): OpalConfigSnapshot envelope
+# Configuration snapshots (v0.6.0 kernel ``config`` tag): OpalConfigSnapshot envelope
 # and the save/load/validate request/response shapes.
 # --------------------------------------------------------------------------------------
 

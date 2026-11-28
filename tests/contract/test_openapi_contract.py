@@ -11,17 +11,17 @@ import yaml
 
 from opal_event.cli.client import OPERATIONS as CLI_OPERATIONS
 
-CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.5.0.yaml"
+CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.6.0.yaml"
 SPA_MANIFEST_PATH = Path(__file__).resolve().parents[2] / "spa" / "src" / "api.operations.json"
 
-# Contract operations declared in v0.5.0 but not yet wired into the REST app. The v1.7.1
-# migration landed surface-by-surface; now empty — full parity is enforced.
+# Contract operations declared but not yet wired into the REST app — empty; full parity
+# is enforced in both directions.
 PENDING_OPS: frozenset[str] = frozenset()
 
 
 @functools.lru_cache(maxsize=1)
 def load_contract_operations() -> dict[str, tuple[str, str]]:
-    """operationId -> (method, path) for the whole contract. opal_bus_v0.5.0.yaml declares
+    """operationId -> (method, path) for the whole contract. opal_bus_v0.6.0.yaml declares
     shared endpoints as path-level ``$ref`` into ``shared/opal_kernel.yaml``'s
     ``components/pathItems`` — resolve those references so shared ops get the same parity
     checks as service-local ones."""
@@ -57,24 +57,38 @@ class TestContractCoverage:
     def _kernel(self) -> dict:
         return yaml.safe_load((CONTRACT_PATH.parent / "shared" / "opal_kernel.yaml").read_text(encoding="utf-8"))
 
-    def test_v050_module_identity_declarations(self):
-        """v0.5.0 rename: document identity, snapshot module and profile compartment
+    def test_v060_module_identity_declarations(self):
+        """v0.6.0: document identity, snapshot module and profile compartment
         all declare the opal-bus identity."""
         spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
         assert spec["info"]["title"] == "Opal Bus API"
-        assert spec["info"]["version"] == "0.5.0"
+        assert spec["info"]["version"] == "0.6.0"
         assert spec["x-opal-snapshot"]["module"] == "opal-bus"
         assert spec["x-opal-profile-namespace"]["compartment"] == "opal-bus"
+        assert spec["x-opal-snapshot"]["resources"] == ["profiles", "rules", "actions"]
 
-    def test_v050_persona_delete_declares_conflict(self):
-        """Kernel 0.5.0 added the 409 Conflict response to opal_persona_delete."""
-        delete = self._kernel()["components"]["pathItems"]["persona_item"]["delete"]
-        assert delete["operationId"] == "opal_persona_delete"
-        assert "409" in delete["responses"]
+    def test_v060_health_and_persona_surface_retired(self):
+        """Kernel 0.6.0 removes the health probes and the structured persona registry:
+        no health pathItems/schemas, no persona pathItems, and OpalPersona is a bare
+        string (the retired CRUD contract is documented by x-opal-persona v2.0)."""
+        kernel = self._kernel()
+        path_items = kernel["components"]["pathItems"]
+        schemas = kernel["components"]["schemas"]
+        assert not any("health" in name for name in path_items), "health pathItems remain in kernel"
+        assert "persona_item" not in path_items and "personas_collection" not in path_items
+        for gone in ("OpalHealthReport", "OpalHealthProbe", "OpalPersonaRead", "OpalPersonaCreate", "OpalPersonaUpdate"):
+            assert gone not in schemas, f"{gone} still declared in kernel"
+        persona = schemas["OpalPersona"]
+        assert persona["type"] == "string", "OpalPersona is a bare string schema in 0.6.0"
+        assert kernel["x-opal-persona"]["version"] == "2.0"
 
-    def test_v050_kernel_cli_bindings_retired(self):
-        """Kernel 0.5.0 removed the x-opal-cli binding table entirely; neither the
-        format extension nor any per-operation binding may remain."""
+        spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
+        for path in spec["paths"]:
+            assert "/health" not in path and "/persona" not in path, f"retired path {path}"
+
+    def test_kernel_cli_bindings_retired(self):
+        """The kernel carries no x-opal-cli binding table; neither the format extension
+        nor any per-operation binding may remain."""
         kernel = self._kernel()
         assert "x-opal-cli-format" not in kernel
 
@@ -88,18 +102,6 @@ class TestContractCoverage:
                     walk(value)
 
         walk(kernel)
-
-    def test_stats_contract_includes_invalid_event_counter(self):
-        spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
-        stats_schema = spec["components"]["schemas"]["Stats"]
-        assert stats_schema["properties"]["invalid_events"]["type"] == "integer"
-        assert "invalid_events" in stats_schema["required"]
-
-    def test_stats_contract_includes_rejected_publications_counter(self):
-        spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
-        stats_schema = spec["components"]["schemas"]["Stats"]
-        assert stats_schema["properties"]["rejected_publications"]["type"] == "integer"
-        assert "rejected_publications" in stats_schema["required"]
 
     def test_cli_and_contract_operations_match_in_both_directions(self):
         operations = load_contract_operations()
@@ -196,9 +198,10 @@ class TestSelfDescribingActions:
             assert props["keywords"]["maxItems"] == 16
             assert props["suggested_prompts"]["maxItems"] == 8
 
-    def test_v010_paths_and_retired_resources(self) -> None:
-        """v0.1.0: info/stats merged into health; backup surface replaced by config
-        snapshots; singular collections and kernel-mounted shared paths retained."""
+    def test_v060_paths_and_retired_resources(self) -> None:
+        """v0.6.0: the full current path set plus every retired surface — pre-0.5.0
+        removals (info/stats/backup/plural collections) and the 0.6.0 removals
+        (health probes, persona CRUD, the pre-remount /api/v1/setting/* paths)."""
         spec = self._spec()
         for path in (
             "/api/v1/event/",
