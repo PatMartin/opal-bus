@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import os
 
+import httpx
 import pytest
 import yaml
 from typer.testing import CliRunner
 
+from opal_event.cli.client import ApiClient
 from opal_event.cli.main import bus_app
 from opal_event.config import Settings, _apply_environment, dotenv_baseline
 from opal_event.dotenv import DotenvError, prepare
@@ -170,7 +172,7 @@ def test_dotenv_overrides_config_file_values(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("OPAL_EVENT_PORT=9090\n")
     config = tmp_path / "opal_event.yaml"
-    config.write_text(yaml.safe_dump({"server": {"host": "127.0.0.1", "port": 8080}}))
+    config.write_text(yaml.safe_dump({"server": {"host": "127.0.0.1", "port": 8080}, "persistence": {"database": "events.db"}}))
     prepare()
     settings = _apply_environment(Settings.model_validate(yaml.safe_load(config.read_text())))
     assert settings.server.port == 9090
@@ -180,22 +182,29 @@ def test_baseline_uses_config_file_values(tmp_path, monkeypatch):
     """The generated snapshot reflects existing configuration-file values."""
     monkeypatch.chdir(tmp_path)
     config = tmp_path / "custom.yaml"
-    config.write_text(yaml.safe_dump({"server": {"host": "0.0.0.0", "port": 8085}}))
+    config.write_text(yaml.safe_dump({"server": {"host": "0.0.0.0", "port": 8085}, "persistence": {"database": "custom.db"}}))
     baseline = dotenv_baseline(config)
     assert baseline["OPAL_EVENT_HOST"] == "0.0.0.0"
     assert baseline["OPAL_EVENT_PORT"] == 8085
+    assert baseline["OPAL_EVENT_DATABASE"] == "custom.db"
 
 
 def test_cli_dotenv_controls(tmp_path, monkeypatch):
     """The `opal bus` callback applies the policy before any command runs."""
     runner = CliRunner()
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ApiClient, "call", lambda self, op, **kwargs: httpx.Response(200, json=[]))
     result = runner.invoke(bus_app, ["--env-file", "missing.env", "event", "topics"])
     assert result.exit_code != 0
     assert "dotenv file not found" in result.output
     result = runner.invoke(bus_app, ["--no-env-file", "event", "topics"])
+    assert result.exit_code == 0, result.output
     assert not (tmp_path / ".env").exists()
+    assert os.environ["OPAL_NO_DOTENV"] == "1"
+    # The next standalone CLI process would not inherit changes made by this one.
+    monkeypatch.delenv("OPAL_NO_DOTENV")
     result = runner.invoke(bus_app, ["event", "topics"])
+    assert result.exit_code == 0, result.output
     assert (tmp_path / ".env").exists()
 
 

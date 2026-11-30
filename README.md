@@ -83,7 +83,7 @@ The install gives you **three commands**:
 
 The Python package and the OpenAPI contract are both at **0.6.0** (`pyproject.toml` for the distribution, `openapi/opal_bus_v0.6.0.yaml` for the REST contract).
 
-`openapi/opal_bus_v0.6.0.yaml` is the authoritative contract, with `openapi/shared/opal_kernel.yaml` as the shared OPAL suite kernel. It exposes `/api/v1/profile/` (named presets of portable settings; activation applies a profile to live config atomically, one active at a time), `/api/v1/config/save|load|validate` (portable configuration snapshots), and service process lifecycle (`/api/v1/service/start|stop|log`, pidfile-tracked with start-as-restart).
+[`openapi/opal_bus_v0.6.0.yaml`](openapi/opal_bus_v0.6.0.yaml) is the authoritative REST contract, with [`openapi/shared/opal_kernel.yaml`](openapi/shared/opal_kernel.yaml) as the shared OPAL suite kernel. Bus profiles preserve suite metadata and allow one active profile at a time; the current Bus compartment has no settings, so activation does not tune the service. Configuration snapshots and managed service lifecycle are separate APIs.
 
 ### 2. Create your configuration file
 
@@ -218,11 +218,11 @@ The starter configuration stores observed events (`persistence.event_mode: all`)
 
 ~~~bash
 cd spa
-npm install
+npm ci
 npm run dev
 ~~~
 
-Open `http://127.0.0.1:5173`. The Vite dev server proxies API requests to the local service by default. Build for deployment with `npm run build` (output: `spa/dist`).
+Open `http://localhost:5173`. The Vite dev server proxies `/api` to `http://127.0.0.1:8080` by default; set `OPAL_EVENT_API_URL` before starting Vite to use another backend. Build with `npm run build` (output: `spa/dist`); a production host must also route `/api` to the backend.
 
 ## The complete Typer command tree
 
@@ -356,10 +356,10 @@ opal bus --json rules list
 
 Supported variables: `OPAL_EVENT_API_URL`, `OPAL_EVENT_API_TOKEN`, `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, and `OPAL_CAUSATION_ID`.
 
-For create/update/import requests, supply a JSON body three ways:
+For rule and action create/update requests, supply a JSON body three ways:
 
 ~~~bash
-opal bus rules create --json '{"id":"example","enabled":false,"topic":"demo.test","conditions":[],"actions":[]}'
+opal bus rules create --json '{"id":"example","enabled":false,"topic":"demo.test","conditions":[],"actions":["announce_person"]}'
 opal bus rules create --file my-rule.json
 cat my-rule.json | opal bus rules create
 ~~~
@@ -646,7 +646,7 @@ opal bus config setting set --name persistence.event_mode --value '"matched"'
 ### Use case 9: Take a configuration snapshot before experimenting
 
 ~~~bash
-# Save a portable snapshot (rules, actions, portable settings).
+# Save a portable snapshot (profiles, rules, actions, portable setting overrides).
 opal bus config save --out opal-bus-snapshot.json
 
 # Check that the snapshot is structurally valid; makes no changes.
@@ -662,7 +662,7 @@ jq -n --slurpfile s opal-bus-snapshot.json '{snapshot:$s[0]}' \
 opal bus config load --in opal-bus-load.json
 ~~~
 
-**Important:** Load replaces the portable settings/rules/actions catalog atomically. The snapshot **does not** include database history, bearer tokens, CURVE secrets, network bindings, or the database path. Treat it as a *configuration* snapshot, not a full disaster-recovery backup.
+**Important:** Load atomically replaces portable setting overrides, profiles, rules, and actions. The snapshot **does not** include database history, bearer tokens, CURVE secrets, network bindings, or the database path. Treat it as a *configuration* snapshot, not a full disaster-recovery backup.
 
 ### A quick rule-writing cheat sheet
 
@@ -687,21 +687,15 @@ All conditions in a rule must pass. There is no OR expression language in the cu
                         ▼  port 5555 (default)
                       XSUB  ─────── ZeroMQ proxy ─────── XPUB ──▶ external SUB clients
                                                     port 5556
-                        │
-                        └── internal observer (its own copy)
-                                 │
-                                 ├── validate + normalize
-                                 ├── match enabled rules ──▶ bounded executor ──▶ actions
-                                 └── store history (by persistence mode)
-                                              │
-                                            SQLite
-
-     REST POST /api/v1/event/ ──▶ service-owned PUB ──▶ XSUB
+     XPUB ──▶ internal observer ──▶ validate + normalize ──┐
+                                                        ├─▶ match rules + queue actions
+     REST POST /api/v1/event/ ──▶ validate + normalize ───┘   and store history per policy
+                              └─▶ best-effort PUB ──▶ XSUB
      Typer CLI ──────────────────▶ REST API
      React SPA ──────────────────▶ REST API
 ~~~
 
-The ZeroMQ proxy forwards messages as a best-effort transport. The internal observer validates and processes its own copy. REST publications enter through the same ZeroMQ ingress as external producers; they do **not** bypass the observer to call rules directly.
+The ZeroMQ proxy is a best-effort transport; it forwards frames unchanged and never runs actions. The shipped `opal-bus-svc` also includes a rule engine and executor, separate from the transport boundary described in [AGENTS.md](AGENTS.md). Direct ZeroMQ events are processed by an internal observer. REST admission routes matching rules and stores events according to `persistence.event_mode` before best-effort ZeroMQ fan-out. The observer doesn't dispatch the REST echo again. `202 Accepted` does not guarantee delivery or action completion.
 
 ### REST-first by design
 
@@ -716,7 +710,7 @@ The [OpenAPI contract](openapi/opal_bus_v0.6.0.yaml) describes the interface. Th
 | `/api/v1/execution/` | Inspect execution history |
 | `/api/v1/config/setting/` | Read/update portable settings |
 | `/api/v1/config/save`, `load`, `validate` | Portable configuration snapshots |
-| `/api/v1/profile/` | Named setting profiles |
+| `/api/v1/profile/` | Namespaced profiles and local activation |
 | `/api/v1/service/*` | Managed service lifecycle and logs |
 
 ### If you publish or subscribe over raw ZeroMQ
@@ -730,7 +724,7 @@ frame 2: {"topic":"vision.object.detected","source":"opal-look","data":{"object"
 
 A publisher connects a ZeroMQ `PUB` socket to `tcp://127.0.0.1:5555`; a subscriber connects `SUB` to `tcp://127.0.0.1:5556`. Raw SUB filtering is **byte-prefix-based** (subscribe to `vision.`), whereas OPAL rules use application patterns like `vision.*`. Those are related, but **not identical**.
 
-Messages are limited to 1 MiB total across both frames. There are no subscriber acknowledgments, replay guarantees, exactly-once semantics, or automatic retries. A newly connected PUB/SUB peer can lose early messages while subscriptions propagate ("slow joiner"). See the [wire protocol](specs/zeromq_protocol.md) for framing, security, and Python examples.
+Messages have a 1 MiB ceiling across both frames; `zeromq.max_event_bytes` can lower the limit. There are no subscriber acknowledgments, replay guarantees, exactly-once delivery semantics, or automatic retries. A newly connected PUB/SUB peer can lose early messages while subscriptions propagate ("slow joiner"). See the [wire protocol](specs/zeromq_protocol.md) for framing, security, and Python examples.
 
 ## Configuration, safety, and operations
 
@@ -785,7 +779,7 @@ For deployments and troubleshooting, see [the full user guide](docs/USER_GUIDE.m
 | --- | --- | --- |
 | `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_EVENT_API_URL`. |
 | `ConfigError: configuration file not found` | `config/opal_event.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_EVENT_CONFIG`. |
-| Published event never appears in `opal bus event list` | `persistence.event_mode` isn't `all`, or the write just hasn't landed yet | Check `opal bus config setting list`; set `event_mode` to `all`. `202 Accepted` means handed to the bus—not stored or delivered. |
+| Published event never appears in `opal bus event list` | Persistence is disabled, or the event did not match a rule in `matched` mode | Check `persistence.event_mode` with `opal bus config setting list`. For direct ZeroMQ publications also check connection and subscription timing. |
 | Rule matches in `rules test` but nothing runs | Referenced action is disabled/missing, or the bounded queue dropped it | `opal bus executions list --status dropped` and `--status failed`; verify the action is enabled. |
 | HTTP action fails immediately | Destination isn't in `security.http_action_allowlist` | Add the host/port/scheme to the allowlist in your YAML; inspect the exact error with `opal bus executions get EXECUTION_ID`. |
 | `HTTP 401` on every call | `security.rest_auth.enabled: true` and no token sent | Export `OPAL_EVENT_API_TOKEN` or pass `--token`. |
@@ -795,27 +789,33 @@ Deeper diagnostics live in the [user guide](docs/USER_GUIDE.md) and [CLI referen
 ## Develop, test, and measure
 
 ~~~bash
-# Python tests and static checks
-pytest
-ruff check src tests
+# Python tests, branch coverage, and static checks
+python -m pip install -e ".[dev]" pytest-cov
+python -m pytest --cov=opal_event --cov-branch --cov-report=term-missing --cov-report=html
+ruff check .
+ruff format --check .
 
-# Standalone regression script
-python regression_test.py
+# Standalone regression on a disposable service (requires Bash)
+bash scripts/e2e-regression.sh
 
 # Optional isolated performance probe (not part of normal CI)
 python benchmark.py --duration 15 --rule-counts 1,25
 
 # Frontend checks
 cd spa
+npm ci
+npm test
 npm run typecheck
 npm run build
 ~~~
 
 The test suite has unit, integration, contract, security, and end-to-end coverage. The benchmarking script measures publication, observation, matching, execution, and queue pressure; throughput is host-dependent.
 
+See the [user guide's testing section](docs/USER_GUIDE.md#11-testing) for SPA coverage, Chromium setup, and platform-specific skips. Run live regressions only against disposable services: the tests rewrite configuration and clear event history.
+
 ### Event → Say smoke test
 
-`tests/integration/test_event_say_smoke.py` proves a synthetic `say.request` event routes through an Event rule to the bundled `opal_event.plugins.say_request` action, which POSTs a `GenerateRequest` to a speech endpoint and writes the returned WAV — then traces the event ID to a succeeded execution receipt and validates the WAV (RIFF header, positive frame count).
+`tests/integration/test_event_say_smoke.py` routes a synthetic `say.request` event through a Bus rule to the bundled `opal_event.plugins.say_request` action. The action POSTs a `GenerateRequest` to a speech endpoint and writes the returned WAV. The test traces the event ID to a `completed` execution and validates the WAV (RIFF header, positive frame count).
 
 - **Self-contained variant** (always runs): a stub endpoint synthesizes a WAV — covers event→rule→action→receipt plumbing, with the speech engine itself faked.
 - **Live variant** (skipped unless `OPAL_SAY_URL` is set): run a real `opal-say` service with Piper or Kokoro installed, a voice + profile configured, and set `OPAL_SAY_URL`/`OPAL_SAY_VOICE`/`OPAL_SAY_ENGINE`, e.g. `OPAL_SAY_URL=http://127.0.0.1:8002 pytest tests/integration/test_event_say_smoke.py`. No ports conflict with Event's defaults (REST 8080, ZMQ 5555/5556).
@@ -854,13 +854,14 @@ opal-bus/
 - [CLI reference](docs/CLI.md)—every command, option, and payload in detail
 - [Cookbook](docs/COOKBOOK.md)—standalone one-liners plus OPAL suite integration recipes
 - [User guide](docs/USER_GUIDE.md)—deployment, security, REST usage, and operations
+- [Profile migration](docs/PROFILE_MIGRATION.md)—compartments, activation, and legacy records
 - [OpenAPI contract](openapi/opal_bus_v0.6.0.yaml)—the authoritative REST interface (shared kernel: `openapi/shared/opal_kernel.yaml`)
 - [ZeroMQ wire protocol](specs/zeromq_protocol.md)—framing, delivery semantics, raw PUB/SUB examples
 - [Interactive API docs](http://127.0.0.1:8080/docs)—Swagger UI, while the service is running
 
 ## Contributing and license
 
-Issues and pull requests are welcome on [GitHub](https://github.com/PatMartin/opal-bus). Before submitting, run `pytest` and `ruff check src tests` (see [Develop, test, and measure](#develop-test-and-measure)).
+Issues and pull requests are welcome on [GitHub](https://github.com/PatMartin/opal-bus). Before submitting, run the applicable checks in [Develop, test, and measure](#develop-test-and-measure).
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
 

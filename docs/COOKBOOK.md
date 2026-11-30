@@ -8,8 +8,10 @@ offer a copy control give you a **one-click copy** of the whole command. Comment
 above each recipe tell you what it does and why. Where a recipe says `<id>` or
 `<exec-id>`, paste the value a previous command printed.
 
-**Setup for every recipe:** start the service once, then open a second terminal in
-this checkout.
+**Setup:** install Bus and create the [starter YAML](../README.md#2-create-your-configuration-file).
+Use a disposable config and database: recipes write settings, register actions,
+and can clear event history. Local shell examples use POSIX commands such as
+`/bin/echo`. Start the service once, then open a second terminal:
 
 ```bash
 # Terminal 1 — the service (REST :8080, ZMQ producer :5555, consumer :5556)
@@ -24,7 +26,7 @@ opal bus service start
 opal bus event topics
 ```
 
-> **Ports assumed below:** Event `8080`, Listen `8000`, Say `8001`, Look `8002`,
+> **Ports assumed below:** Bus `8080`, Listen `8000`, Say `8001`, Look `8002`,
 > Think `8083` (its default `8080` collides with Event — move it with
 > `OPAL_THINK_PORT`), Device `8084`. Each CLI honors its own URL env var
 > (`OPAL_EVENT_API_URL`, `OPAL_LISTEN_API_URL`, `OPAL_SAY_API_URL`,
@@ -52,19 +54,19 @@ local services. Each one owns exactly one faculty; none reaches inside another.
 | **Say** (`opal say`) | Voice | Text-to-speech over host engines (Piper, Kokoro). Returns audio bytes; `--play` renders locally. |
 | **Think** (`opal think`) | Reasoning | Bounded async tasks on configured models. Can discover and invoke Event actions over REST (`event.base_url`). |
 | **Device** (`opal-device`) | Touch | Device registry, groups, federation, its own `/event/` history + SSE. |
-| **Event** (`opal bus`) | **Nervous system** | This module. Moves events between services, matches rules, runs actions. |
+| **Bus** (`opal bus`) | **Nervous system** | The shipped service combines a ZeroMQ transport with a local rule and action consumer. |
 
 OPAL Bus is the bridge between *noticing* and *doing*:
 
 ```text
 opal-look sees a person ───────┐
-opal-listen hears an intent ───┼──▶ OPAL EVENT ──▶ rule match ──▶ action
+opal-listen hears an intent ───┼──▶ OPAL BUS ───▶ rule match ──▶ action
 opal-device reports a change ──┘        │                            │
    sensors & scripts publish ───────────┘                            │
         ├── ZeroMQ bus (XSUB :5555 / XPUB :5556)                     ├── shell command
         ├── REST ingress  POST /api/v1/event/                        ├── HTTP webhook (allowlisted)
         ├── SQLite history (events + executions)                     └── Python plugin
-        └── CLI / SPA / Swagger on :8080
+        └── REST / Swagger on :8080 (CLI and SPA are clients)
 ```
 
 Three building blocks, three verbs:
@@ -73,17 +75,16 @@ Three building blocks, three verbs:
 - **Rule** — "when this happens": exact topic or `prefix.*` wildcard, AND-ed field conditions.
 - **Action** — "do this": `shell` (argv exec), `http` (allowlisted webhook), or `python` (importable plugin).
 
-Best effort, honestly: `202 Accepted` means the event was validated and handed to the
-bus — not that every subscriber saw it or that an action succeeded. The **executions**
-log is where you check what actually ran.
+`202 Accepted` means REST applied local rule routing and persistence policy. ZeroMQ
+fan-out is best effort; the receipt does not guarantee delivery or action success.
+Use **executions** to check what actually ran.
 
 ## CLI Command Tree
 
-Each checkout installs its own `opal` entry point that mounts the sibling CLIs it can
-import, plus a standalone alias (`opal-bus`, `opal-say`, `opal-look`, `opal-think`,
-`opal-device`, `opal-yolo`). In a shared venv the tree below is the union; in a single
-checkout you get that repo's slice. `opal <suite> tree` prints the live tree anywhere
-it exists.
+Run `opal bus tree --ascii` (or `opal-bus tree --ascii`) for the installed Bus
+commands. The sibling command trees below are integration examples, not part of
+the Bus contract. Use each installed sibling CLI's `--help` to check availability
+and spelling before running its recipes; Bus does not install all sibling CLIs.
 
 ```text
 opal
@@ -244,7 +245,9 @@ opal bus event topics
 **7. Backfill with an explicit id and timestamp** — caller-supplied metadata is honored; history filters understand full RFC3339.
 
 ```bash
-opal bus event publish demo.backfill --id "42" --source backfill --timestamp "2020-01-01T11:00:00Z" --data-json '{"batch": "january"}'
+EVENT_ID=$(python -c 'import uuid; print(uuid.uuid4())')
+EVENT_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+opal bus event publish demo.backfill --id "$EVENT_ID" --source backfill --timestamp "$EVENT_TIME" --data-json '{"batch": "january"}'
 ```
 
 **8. Register a harmless action** — `shell`/`exec` mode runs an argv array (no shell string); `{{data.name}}` templates from the event.
@@ -277,7 +280,7 @@ opal bus event publish demo.greeting --data-json '{"name":"Ada"}' --source demo
 opal bus executions list --rule-id greeting_rule
 ```
 
-**13. Inspect one execution** — the detail view shows the rendered argv and captured output.
+**13. Inspect one execution** — the detail view shows captured output and outcome.
 
 ```bash
 opal bus executions get <exec-id>
@@ -313,12 +316,12 @@ opal bus config setting set --name execution.queue_size --value 200
 opal bus config save --out snapshot.json && opal bus config validate --in snapshot.json
 ```
 
-**19. Swap operating defaults with a profile** — a profile is a named preset of portable settings; activating it applies the preset atomically and deactivates the others.
+**19. Create and activate a profile** — Bus deactivates other profiles atomically.
+The current Bus profile schema has no settings; use `config setting set` to tune the service.
 
 ```bash
-echo '{"execution.queue_size": 50}' > night-values.json
-opal bus profile add --name "Night" --description "Small queue, short timeouts" --shared night-values.json
-opal bus profile activate 1
+PROFILE_ID=$(opal bus --json profile add --name "Night demo" --description "Example profile" | jq -er '.id')
+opal bus profile activate "$PROFILE_ID"
 ```
 
 **20. Register an automation identity** — personas attribute work to a consistent character (and can bind an OPAL Say `voice_id` for spoken output). Persona records live on OPAL Say; the bus carries the name as a plain string.
@@ -344,7 +347,7 @@ python -c "import zmq;s=zmq.Context().socket(zmq.SUB);s.connect('tcp://127.0.0.1
 **23. Publish straight onto the wire** — REST is one door; producers can also PUB to `:5555` (two frames: topic, JSON envelope).
 
 ```bash
-python -c "import zmq,json,time;p=zmq.Context().socket(zmq.PUB);p.connect('tcp://127.0.0.1:5555');time.sleep(0.3);p.send_multipart([b'demo.direct',json.dumps({'data':{'route':'wire'}}).encode()]);time.sleep(0.2)"
+python -c "import zmq,json,time;p=zmq.Context().socket(zmq.PUB);p.connect('tcp://127.0.0.1:5555');time.sleep(0.3);p.send_multipart([b'demo.direct',json.dumps({'topic':'demo.direct','data':{'route':'wire'}}).encode()]);time.sleep(0.2)"
 ```
 
 **24. Tail the service log without leaving the CLI** — prints the last N lines then follows until Ctrl+C.
@@ -483,7 +486,8 @@ opal-device watch | python -c "import sys,json,subprocess;[subprocess.run(['opal
 opal bus event list --topic device.changed
 ```
 
-**15. The whole-suite backup sweep** — every service speaks the same kernel backup verbs; archive them side by side before a config spree.
+**15. Capture configuration before a change** — Bus exports a portable snapshot;
+other modules have version-specific commands. These examples do not archive runtime history.
 
 ```bash
 opal bus config save --out backup-bus.json

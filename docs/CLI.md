@@ -24,7 +24,7 @@ on a remote host.
 8. [`rules`: rule management](#8-rules-rule-management)
 9. [`actions`: action management](#9-actions-action-management)
 10. [`executions`: execution history](#10-executions-execution-history)
-11. [`settings`: portable service settings](#11-settings-portable-service-settings)
+11. [`config setting`: portable service settings](#11-config-setting-portable-service-settings)
 12. [`config save`, `load` & `validate`: configuration snapshots](#12-config-save--load--validate-configuration-snapshots)
 13. [Service lifecycle and connectivity](#13-service-lifecycle-and-connectivity)
 14. [Walkthroughs](#14-walkthroughs)
@@ -56,7 +56,7 @@ opal bus --help
 opal-bus --help
 
 # 3. As a Python module
-python -m opal_event.cli.main event --help
+python -m opal_event.cli.main bus --help
 ```
 
 Start the service before running CLI commands:
@@ -70,7 +70,7 @@ opal-bus-svc --config config/opal_event.yaml
 `--help` is available at every level of the command tree:
 
 ```bash
-opal --help                       # top level (shows 'event' and sibling suites)
+opal --help                       # top level (shows 'bus' and available sibling groups)
 opal bus --help                 # global options and event command groups
 opal bus rules --help           # commands in the rules group
 opal bus rules create --help    # options for creating a rule
@@ -97,8 +97,8 @@ opal-bus --show-completion bash       # print completion script to stdout
 
 ### Global options
 
-Global options belong to the `event` group (or the root of `opal-bus`). When invoking `opal bus`,
-place global options **after `event` and before the subcommand or group**:
+Global options belong to the `bus` group (or the root of `opal-bus`). Place them
+**after `bus` and before the subcommand or group**:
 
 ```
 opal bus [--api-url URL] [--token TOKEN] [--json] [--timeout SECONDS]
@@ -117,15 +117,17 @@ opal-bus [--api-url URL] [--token TOKEN] [--json] [--timeout SECONDS]
 | Option | Default | Meaning |
 |---|---|---|
 | `--api-url URL` | `$OPAL_EVENT_API_URL`, otherwise `http://127.0.0.1:8080` | Base URL of the Opal Bus REST API |
-| `--token TOKEN` | `$OPAL_EVENT_API_TOKEN`, otherwise none | Bearer token sent in `Authorization: ****** |
+| `--token TOKEN` | `$OPAL_EVENT_API_TOKEN`, otherwise none | Sent as an HTTP bearer credential |
 | `--json` | off | Output raw API JSON instead of formatted tables |
 | `--timeout FLOAT` | `30.0` | HTTP request timeout in seconds |
 | `--opal-session-id ID` | `$OPAL_SESSION_ID`, otherwise none | Correlation header `X-Opal-Session-Id` sent with every request |
 | `--opal-transaction-id ID` | `$OPAL_TRANSACTION_ID`, otherwise none | Correlation header `X-Opal-Transaction-Id` sent with every request |
 | `--opal-causation-id ID` | `$OPAL_CAUSATION_ID`, otherwise none | Correlation header `X-Opal-Causation-Id` sent with every request |
+| `--env-file PATH` | `./.env` | Read an explicitly selected dotenv file; it must exist |
+| `--no-env-file` | off | Disable dotenv loading and initialization |
 
 ```bash
-# Correct: global options placed right after 'event'
+# Correct: global options placed right after 'bus'
 opal bus --json rules list
 opal bus --api-url http://192.168.1.50:8080 --timeout 10 event topics
 
@@ -178,8 +180,9 @@ Error: cannot reach Opal Bus API: [Errno 111] Connection refused
 
 ### Input payloads (`--json`, `--file`, stdin)
 
-Commands that create or modify rules, actions, settings, or profiles accept structured JSON payloads.
-These commands support three input methods, checked in this priority order:
+Rule and action `create`/`update` commands accept JSON in three ways, checked in
+this priority order. Settings use `--value`; profiles and snapshots accept YAML
+or JSON with `--in`.
 
 1. `--json '<raw JSON text>'`: Inline JSON string.
 2. `--file <path>`: Path to a file containing JSON text.
@@ -202,17 +205,15 @@ If no payload is supplied and stdin is a TTY, the CLI fails immediately with:
 
 ### Strong ETags and optimistic concurrency
 
-Per the OPAL v1.2 standard, mutating operations (`POST`/`PATCH`/`DELETE /api/v1/rule`, `POST`/`PATCH`/`DELETE /api/v1/action`,
-`PUT`/`DELETE /api/v1/config/setting/{key}`, and
-`POST /api/v1/config/load`) require an `If-Match` precondition header containing the current strong
-`ETag` revision.
+Rule, action, and profile catalog writes, portable setting writes, and snapshot
+loads require `If-Match` with the current configuration revision. Reads, publish,
+dry runs, and manual execution don't require it.
 
 The CLI automates this for you:
-- When `--if-match` is omitted on `rules create`, `rules update`, `rules delete`, `actions create`,
-  `actions update`, `actions delete`,
-  `config setting set`, `config setting remove`, or `config load`, **the CLI
-  automatically fetches the resource's current ETag** via a `GET` request immediately before sending the mutation.
-- You can provide an explicit `--if-match` if you want strict optimistic concurrency control:
+- `rules create` and `actions create` always fetch the catalog ETag; neither
+  command accepts `--if-match`.
+- Other catalog writes, setting writes, and snapshot loads fetch the revision
+  unless you provide `--if-match`:
 
 ```bash
 # Auto-fetches current ETag:
@@ -307,7 +308,7 @@ opal
     │
     ├── event                                   Stored events & observed topics
     │   ├── publish <topic>                     Publish event to the bus
-    │   │   ├── --data-json <json>              (required) Event data JSON
+   ├── --data-json <json>              (required) Event data JSON
     │   │   ├── [--id <uuid>]                   Explicit event UUID
     │   │   ├── [--source <src>]                Event source [default: opal-bus-rest]
     │   │   └── [--timestamp <rfc3339>]         Timestamp [default: now]
@@ -421,12 +422,13 @@ as a cold-start when the API is down and as a restart when the managed server is
 ## 5. `event publish`: event publication
 
 `opal bus event publish` sends an event to the REST ingress endpoint (`POST /api/v1/event/`). The server
-normalizes any missing metadata (generating a UUID `id`, defaulting `source` to `opal-bus-rest`,
-and setting `timestamp` to current UTC time), publishes the event onto the internal ZeroMQ event bus
-via a service-owned PUB socket, and responds with `202 Accepted`.
+normalizes missing metadata (generating a UUID `id`, defaulting `source` to `opal-bus-rest`,
+and setting `timestamp` to current UTC time), routes matching rules, applies local persistence policy,
+and attempts best-effort ZeroMQ fan-out.
 
-> **Note:** A `202 Accepted` response indicates the event was successfully validated and handed off to the
-> publishing subsystem. It does **not** guarantee downstream subscriber receipt or action execution completion.
+> `202 Accepted` confirms local admission, not subscriber delivery or a finished action.
+> Use the event ID to look up executions. The REST API supports `Idempotency-Key` for event
+> publication; `event publish` does not expose a flag for it.
 
 ```
 opal bus event publish [OPTIONS] TOPIC
@@ -540,7 +542,7 @@ opal bus event remove 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
 
 With `--json`:
 ```bash
-opal bus event remove 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c --json
+opal bus --json event remove 7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c
 # Output:
 # {
 #   "deleted": "7b8d9c2e-4f1a-4e3b-9a8c-1d2e3f4a5b6c"
@@ -861,13 +863,12 @@ SSRF attacks against link-local and metadata addresses. Redirects are disabled.
   "method": "POST",
   "url": "http://127.0.0.1:9000/alerts",
   "headers": {
-    "Content-Type": "application/json",
-    "X-Alert-Source": "{{event.source}}"
+    "Content-Type": "application/json"
   },
   "body_mode": "template",
   "body": {
     "camera": "{{data.camera}}",
-    "alert_time": "{{event.timestamp}}"
+    "event": "{{event}}"
   },
   "timeout_seconds": 15
 }
@@ -954,11 +955,12 @@ opal bus actions delete announce_person
 
 ### `actions execute`
 
-Manually triggers an action with an event payload. The action is executed immediately through the
-bounded executor pool, and the resulting execution record is returned:
+Submits an action and returns an execution record without waiting for completion.
+`--idempotency-key` deduplicates retries of the same payload for the same caller and
+action; reusing the key with a different payload yields HTTP `409`.
 
 ```
-opal bus actions execute ACTION_ID --event-json TEXT
+opal bus actions execute ACTION_ID --event-json TEXT [--idempotency-key KEY]
 ```
 
 ```bash
@@ -968,11 +970,11 @@ opal bus actions execute announce_person --event-json '{
 }'
 ```
 
-Output:
+Example final output from `opal bus executions get c8b417e9-3891-4cf1-831e-450f381289de`:
 ```json
 {
   "id": "c8b417e9-3891-4cf1-831e-450f381289de",
-  "event_id": null,
+  "event_id": "d7b0926f-21cb-450c-86c6-3a5ab96aa229",
   "rule_id": null,
   "action_id": "announce_person",
   "status": "completed",
@@ -1082,7 +1084,7 @@ Output:
 
 ---
 
-## 11. `settings`: portable service settings
+## 11. `config setting`: portable service settings
 
 The Opal Bus service distinguishes between **restart-only system settings** (such as server host/port,
 ZeroMQ network bindings, and database file paths) and **portable runtime settings** that can be modified
@@ -1145,10 +1147,10 @@ opal bus config setting remove --name execution.queue_size
 
 ## 12. `config save` / `load` / `validate`: configuration snapshots
 
-Configuration snapshots are portable `OpalConfigSnapshot` envelopes containing all rules, actions,
-profiles, and portable setting overrides. Sensitive local configuration (secrets, database
-paths, network bindings) is excluded, making snapshots safe to commit to version control or migrate
-across environments.
+Configuration snapshots are portable `OpalConfigSnapshot` envelopes containing rules, actions,
+profiles, and portable setting overrides. Service-managed secrets, database paths, and bindings
+are excluded. Review action and profile contents for sensitive values before sharing a snapshot
+or committing it to version control.
 
 ### `config save`
 
@@ -1387,7 +1389,7 @@ Always pass `--json` to `opal bus` when writing shell scripts.
 # Extract all rule IDs
 opal bus --json rules list | jq -r '.[].id'
 
-# List IDs of all failed executions in the last hour
+# List IDs of recent failed executions (newest first, up to the list limit)
 opal bus --json executions list --status failed | jq -r '.[].id'
 
 # List observed topics
@@ -1436,7 +1438,7 @@ done
 | `No such option: --json` | Global options must precede subcommands: use `opal bus --json rules list`. |
 | `HTTP 401: unauthorized` | The service has REST authentication enabled. Pass `--token <token>` or set `$OPAL_EVENT_API_TOKEN`. |
 | `HTTP 404: not_found` | Resource does not exist. Check `rules list` or `actions list` for valid IDs. |
-| `HTTP 409: conflict` on action delete | Action is still referenced by an active rule. Remove the action from all rules before deleting it. |
+| `HTTP 409: conflict` on action delete | A rule still references the action. Remove the reference from all rules, including disabled ones, before deleting it. |
 | `HTTP 412: precondition_failed` | The resource was modified concurrently since the ETag was read. Retry the operation. |
 | `HTTP 422: validation_error` | Payload failed schema validation. Check error detail for failing property and type constraints. |
 | `HTTP 422: invalid_header` | A context correlation header (`X-Opal-*`) contained invalid characters (must be 1–128 printable ASCII characters). |
@@ -1488,6 +1490,6 @@ mapped below:
 | `opal bus profile update` | `PATCH` | `/api/v1/profile/{profile_id}` | Required (`If-Match`; auto-fetched) |
 | `opal bus profile remove` | `DELETE` | `/api/v1/profile/{profile_id}` | Required (`If-Match`; auto-fetched) |
 | `opal bus profile activate` | `POST` | `/api/v1/profile/{profile_id}/activate` | Required (`If-Match`; auto-fetched) |
-| `opal bus service start` | `POST` | `/api/v1/service/start` | None |
-| `opal bus service stop` | `POST` | `/api/v1/service/stop` | None |
-| `opal bus service log` | `GET` | `/api/v1/service/log` | None |
+| `opal bus service start` | `POST` | `/api/v1/service/start` | None; falls back to local cold start if unreachable |
+| `opal bus service stop` | `POST` | `/api/v1/service/stop` | None; falls back to the local PID file if unreachable |
+| `opal bus service log` / `service view` | `GET` | `/api/v1/service/log` | None; can also read the local log |

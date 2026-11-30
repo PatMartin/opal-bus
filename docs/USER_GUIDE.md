@@ -1,4 +1,4 @@
-# opal_event User Guide
+# OPAL Bus User Guide
 
 `opal_event` is the local event bus, lightweight rule engine, and bounded action-execution service
 for Raspberry Pi 5, Linux, and Windows in the OPAL stack. It ingests events from external producers
@@ -75,10 +75,10 @@ There are three ways to interact with `opal_event`, and all three expose the ful
 | **Execution** | A persistent audit record tracking the lifecycle, status, timestamps, duration, exit codes, output, and errors of an action run. | Status: `completed`, `exit_code: 0`, `duration_ms: 12` |
 | **Bounded Executor** | A fixed-size worker pool with a bounded in-memory queue. Overflows are dropped and logged to prevent system thrashing. | 4 worker threads, queue capacity 100, overflow policy `drop_and_log` |
 | **ZeroMQ Broker** | An in-process `XSUB`/`XPUB` proxy forwarding multipart messages between producers and consumers with optional CURVE encryption. | Inbound `tcp://127.0.0.1:5555`, Outbound `tcp://127.0.0.1:5556` |
-| **Internal Observer** | A service-owned subscriber connected to the broker that validates events, persists history, evaluates rules, and enqueues actions. | |
+| **Internal Observer** | A service-owned subscriber that validates direct ZeroMQ events and passes them to local routing and persistence. | |
 | **Hot Reloading** | Live configuration reload for rules, actions, execution parameters, and persistence settings without restarting the service. | Managed via file watcher (`watchfiles`) or REST API mutations |
 | **Portable Settings** | The runtime-tunable subset of configuration that carries no machine-specific bindings, secrets, or file paths. | `max_workers`, `queue_size`, `event_mode`, `retention_days` |
-| **Config Snapshot** | A portable, version-controllable JSON bundle containing all rules, actions, and portable settings. | Saved/loaded via `/api/v1/config/save|load|validate` |
+| **Config Snapshot** | A portable JSON bundle of profiles, rules, actions, and portable setting overrides. | Saved/loaded via `/api/v1/config/save`, `/load`, and `/validate` |
 | **Optimistic Concurrency** | Concurrency control using strong `ETag` revisions and `If-Match` headers to prevent lost updates across concurrent clients. | HTTP `428 Precondition Required`, `412 Precondition Failed` |
 | **OPAL Context Headers** | Suite-standard correlation identifiers (`X-Opal-Session-Id`, `X-Opal-Transaction-Id`, `X-Opal-Causation-Id`, `X-Opal-Request-Id`) traced across hops. | |
 
@@ -240,12 +240,13 @@ The React + TypeScript + Vite SPA provides a rich web dashboard.
 
 ```bash
 cd spa
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://127.0.0.1:5173` in your browser. Requests to `/api` are automatically proxied to the
-backend at `http://127.0.0.1:8080`.
+backend at `http://127.0.0.1:8080`. Set `OPAL_EVENT_API_URL` before starting
+Vite to point it at another backend.
 
 #### Production build
 
@@ -303,6 +304,11 @@ opal bus event topics
 
 ### 3.1 Big picture
 
+The shipped service contains both the transport and a local rule/action consumer.
+The proxy forwards frames without executing them; rule evaluation is done by the
+service's REST admission and observer paths, outside the proxy. This documents the
+current packaging without changing the [transport design boundary](../AGENTS.md).
+
 ```mermaid
 flowchart TD
     subgraph Producers["Event Producers"]
@@ -355,7 +361,9 @@ flowchart TD
     P1 -- "ZeroMQ PUB" --> XSUB
     P2 -- "ZeroMQ PUB" --> XSUB
     P3 -- "POST /api/v1/event/" --> FASTAPI
-    FASTAPI -- "Internal PUB" --> XSUB
+    FASTAPI -- "Best-effort PUB fan-out" --> XSUB
+    FASTAPI -- "Local admission" --> RULE
+    FASTAPI -- "Persist per event_mode" --> DB
 
     VAL -- "persist (event_mode)" --> DB
     VAL --> RULE
@@ -379,19 +387,19 @@ sequenceDiagram
 
     alt REST Ingress
         Client->>API: POST /api/v1/event/
-        API->>API: Generate ID, timestamp, assign source='opal-bus-rest'
-        API->>Broker: PUB [topic, json_envelope]
+        API->>API: Validate and normalize (default source: opal-bus-rest)
+        API->>Engine: Route matching rules locally
+        API->>DB: Store per persistence.event_mode
+        API->>Broker: Attempt best-effort PUB fan-out
         API-->>Client: 202 Accepted (Receipt)
+        Broker-->>Observer: REST echo, if delivered (do not route again)
     else Direct ZeroMQ Ingress
         Client->>Broker: PUB [topic, json_envelope]
+        Broker-->>Observer: Forward if delivered
+        Observer->>Observer: Validate and normalize metadata
+        Observer->>Engine: Route matching rules
+        Observer->>DB: Store per persistence.event_mode
     end
-
-    Broker->>Observer: Forward [topic, json_envelope]
-    Observer->>Observer: Validate & normalize metadata
-    opt persistence.event_mode != 'none'
-        Observer->>DB: INSERT INTO events
-    end
-    Observer->>Engine: Match against active rules
     alt Rules Matched
         Engine->>Pool: Enqueue matched actions
         alt Queue Full
@@ -405,11 +413,11 @@ sequenceDiagram
 
 ### 3.3 Key architectural principles
 
-1. **Unified Event Ingress**: The REST endpoint (`POST /api/v1/event/`) does not execute rules directly.
-   Instead, it publishes the normalized event into the same ZeroMQ broker socket used by external producers.
-   The internal observer processes all events identically, ensuring uniform semantics across transports.
-2. **Best-Effort ZeroMQ Broker**: The XSUB/XPUB proxy is a lightweight forwarder. It does not validate,
-   filter, or buffer messages. Only the internal observer validates messages and tracks metrics.
+1. **Shared local routing**: REST admission and the ZeroMQ observer share the same bounded rule-routing code.
+   REST applies local routing and persistence before attempting optional fan-out; a saturated fan-out queue
+   does not undo local admission.
+2. **Best-effort ZeroMQ broker**: The XSUB/XPUB proxy forwards frames unchanged and propagates subscriptions.
+   Its observer validates direct publications separately; external subscribers must validate their own inputs.
 3. **Bounded Resource Execution**: To guarantee system stability on embedded hardware like Raspberry Pi,
    the action execution queue has a strict capacity (`queue_size`). When workers are busy and the queue fills,
    new actions are dropped and recorded with `status: "dropped"` (`drop_and_log`). The service never leaks
@@ -417,9 +425,10 @@ sequenceDiagram
 4. **Isolated Subprocess Execution**:
    - Shell commands execute with `shell=False` in an independent process group. If an action times out,
      the entire process tree is terminated (`killpg` or `taskkill`).
-   - Python plugins execute in a separate unprivileged child process using stdin/stdout JSON streaming.
-5. **Strict Network Egress Security**: Outbound HTTP actions resolve DNS on every request and block
-   loopback/link-local/metadata IP ranges, guarding against Server-Side Request Forgery (SSRF).
+   - Python plugins execute in a separate child process using stdin/stdout JSON. Run the service under
+     a limited OS account; subprocess separation is not a sandbox.
+5. **Restricted HTTP egress**: Actions require an allowlisted host, scheme, and port and are subject to
+   destination checks. Redirects are disabled. The starter explicitly allowlists a local receiver on port 9000.
 
 ---
 
@@ -547,21 +556,23 @@ rules:
 
 ## 5. REST API reference
 
-The REST API implements OpenAPI 3.1 as defined in `openapi/opal_bus_v0.6.0.yaml`. All routes reside under
-`/api/v1`, collection endpoints use trailing slashes, and authentication uses standard bearer tokens:
+The [OpenAPI contract](../openapi/opal_bus_v0.6.0.yaml) defines the application
+routes under `/api/v1`. The examples assume the starter loopback service with
+authentication disabled. When enabled, add this header:
 
 ```
-Authorization: ******
+Authorization: Bearer <token>
 ```
 
 ### Standard response headers
 
-Every response includes the suite-standard correlation headers:
+The API uses these response headers:
 - `X-Opal-Session-Id`: Echoed from request if supplied.
 - `X-Opal-Transaction-Id`: Echoed from request or server-generated.
 - `X-Opal-Causation-Id`: Echoed from request if supplied.
 - `X-Opal-Request-Id`: Freshly generated for every request hop.
-- `ETag`: Strong entity tag header returned on single-resource gets and collection lists.
+- `ETag`: Configuration revision returned by catalog, topic, and setting collection reads,
+  catalog item reads, and snapshot save/load. Not all reads return an ETag.
 
 ---
 
@@ -569,7 +580,10 @@ Every response includes the suite-standard correlation headers:
 
 #### `POST /api/v1/event/` — Publish an event
 
-Ingests an event, normalizes missing metadata, publishes it onto the ZeroMQ bus, and returns a receipt.
+Validates and normalizes an event, routes matching rules, applies the persistence policy,
+then attempts ZeroMQ fan-out. The receipt confirms local admission only. An optional
+`Idempotency-Key` avoids repeated admission for the same caller and payload; reusing the
+key for a different payload yields `409 Conflict`.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8080/api/v1/event/ \
@@ -707,8 +721,12 @@ curl -s -i http://127.0.0.1:8080/api/v1/rule/
 
 #### `POST /api/v1/rule/` — Create a rule
 
+Fetch the catalog ETag first. The example uses `send_notification` from the [starter config](../README.md#2-create-your-configuration-file).
+
 ```bash
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/rule/ | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 curl -s -X POST http://127.0.0.1:8080/api/v1/rule/ \
+  -H "If-Match: $ETAG" \
   -H "Content-Type: application/json" \
   -d '{
     "id": "temp_warning",
@@ -717,7 +735,7 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/rule/ \
     "conditions": [
       {"path": "data.celsius", "operator": "gt", "value": 30.0}
     ],
-    "actions": ["notify_home_assistant"]
+    "actions": ["send_notification"]
   }'
 ```
 
@@ -732,7 +750,7 @@ curl -s http://127.0.0.1:8080/api/v1/rule/temp_warning
 Requires an `If-Match` header with the current strong ETag.
 
 ```bash
-ETAG=$(curl -sI http://127.0.0.1:8080/api/v1/rule/temp_warning | grep -i etag | tr -d '\r\n' | awk '{print $2}')
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/rule/temp_warning | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 
 curl -s -X PATCH http://127.0.0.1:8080/api/v1/rule/temp_warning \
   -H "If-Match: $ETAG" \
@@ -742,9 +760,10 @@ curl -s -X PATCH http://127.0.0.1:8080/api/v1/rule/temp_warning \
 
 #### `DELETE /api/v1/rule/{rule_id}` — Delete a rule
 
-Requires an `If-Match` header.
+Requires a fresh `If-Match`; the previous PATCH advances the revision.
 
 ```bash
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/rule/temp_warning | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 curl -s -X DELETE http://127.0.0.1:8080/api/v1/rule/temp_warning \
   -H "If-Match: $ETAG"
 ```
@@ -768,7 +787,7 @@ Response:
 ```json
 {
   "matched": true,
-  "action_ids": ["announce_person", "notify_home_assistant"],
+  "action_ids": ["announce_person", "send_notification"],
   "checks": [
     {"kind": "topic", "pattern": "vision.*", "matched": true},
     {"kind": "condition", "path": "data.object", "operator": "eq", "matched": true}
@@ -786,10 +805,12 @@ Returns all registered actions.
 
 #### `POST /api/v1/action/` — Create an action
 
-Create a shell, HTTP, or Python action.
+Create a shell, HTTP, or Python action with the current catalog ETag.
 
 ```bash
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/action/ | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 curl -s -X POST http://127.0.0.1:8080/api/v1/action/ \
+  -H "If-Match: $ETAG" \
   -H "Content-Type: application/json" \
   -d '{
     "id": "log_event",
@@ -797,7 +818,7 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/action/ \
     "enabled": true,
     "mode": "exec",
     "executable": "/bin/echo",
-    "args": ["Event received: {{event.topic}}"],
+    "args": ["Event received: {{event}}"],
     "stdin": "none"
   }'
 ```
@@ -818,7 +839,8 @@ Requires `If-Match`. Fails with `409 Conflict` if the action is referenced by an
 
 #### `POST /api/v1/action/{action_id}/execute` — Manually execute an action
 
-Executes the action immediately through the worker pool using the provided event.
+Submits an action to the bounded worker pool and returns a `202` execution record.
+Read its ID from `/api/v1/execution/{execution_id}` to check the final result.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8080/api/v1/action/log_event/execute \
@@ -881,7 +903,7 @@ Sets a single dotted-key setting live (`GET`/`DELETE` on the same path read or r
 override). Requires `If-Match`.
 
 ```bash
-ETAG=$(curl -sI http://127.0.0.1:8080/api/v1/config/setting/ | grep -i etag | tr -d '\r\n' | awk '{print $2}')
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/config/setting/ | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 
 curl -s -X PUT http://127.0.0.1:8080/api/v1/config/setting/execution.max_workers \
   -H "If-Match: $ETAG" \
@@ -899,9 +921,9 @@ Writes the persistent portable configuration (setting overrides plus profiles, r
 actions) to the managed snapshot store, or returns it in the body with `destination: "response"`.
 
 ```bash
-curl -s -X POST http://127.0.0.1:8080/api/v1/config/save \
+curl -fsS -X POST http://127.0.0.1:8080/api/v1/config/save \
   -H "Content-Type: application/json" \
-  -d '{"destination": "response"}' > my_snapshot.json
+  -d '{"destination": "response"}' | jq -e '.snapshot' > my_snapshot.json
 ```
 
 #### `POST /api/v1/config/validate` — Validate a snapshot
@@ -918,14 +940,29 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/config/validate \
 #### `POST /api/v1/config/load` — Atomically load a snapshot
 
 Replaces the complete portable configuration. Requires `If-Match` matching the current settings
-revision; omit `snapshot` (or send `{}`) to load the managed snapshot.
+revision; omit `snapshot` (or send `{}`) to load the managed snapshot. A missing managed snapshot
+returns `404`; an explicit JSON `null` snapshot is invalid.
 
 ```bash
+ETAG=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8080/api/v1/config/setting/ | awk 'tolower($1)=="etag:" {sub(/\r$/, "", $2); print $2}')
 curl -s -X POST http://127.0.0.1:8080/api/v1/config/load \
   -H "If-Match: $ETAG" \
   -H "Content-Type: application/json" \
   -d "{\"snapshot\": $(cat my_snapshot.json)}"
 ```
+
+### 5.8 Profiles and managed service
+
+- Profiles: list/create at `/api/v1/profile/`, read/update/delete at
+  `/api/v1/profile/{profile_id}`, and activate with
+  `POST /api/v1/profile/{profile_id}/activate`. All writes require `If-Match`.
+  Activation marks one profile active; neither local nor shared compartments
+  have settings today. See [Profile Migration](PROFILE_MIGRATION.md).
+- Service: `POST /api/v1/service/start` schedules a restart of a running service,
+  `POST /api/v1/service/stop` schedules shutdown, and `GET /api/v1/service/log`
+  tails the managed log. The CLI can also cold-start locally when REST is
+  unreachable. There are no Bus `/api/v1/health/*` endpoints in v0.6.0; use
+  `GET /api/v1/topic/` as a connectivity probe, not an end-to-end readiness guarantee.
 
 ---
 
@@ -1240,8 +1277,7 @@ The React SPA provides a comprehensive browser-based dashboard.
 ### 8.2 Pages overview
 
 #### Events tab
-- **Live Event History**: Filter stored events by topic, source, and timestamps.
-- **Event Inspector**: Click on any event to view formatted JSON payloads.
+- **Event History**: Filter by topic and click **Refresh**. Each row shows the stored JSON payload.
 - **Event Publisher**: Interactive form to publish events directly from the browser.
 - **Individual Deletion**: Click the **Delete** button on any event row to remove that specific message.
 - **Bulk Purge**: Click **Clear all events** to purge all stored history across all topics.
@@ -1249,23 +1285,24 @@ The React SPA provides a comprehensive browser-based dashboard.
 #### Rules tab
 - **Rule Table**: Displays all rules, topic patterns, condition summaries, and assigned actions.
 - **Enable/Disable Toggles**: Instantly enable or disable rules with automatic `If-Match` handling.
-- **Create Rule Modal**: Interactive form with condition builders.
-- **Dry-run Test Modal**: Test rule matching against sample JSON payloads with detailed pass/fail diagnostics.
+- **Create and test forms**: Enter rule JSON or dry-run a selected rule against sample event JSON.
 
 #### Actions tab
 - **Catalog View**: Displays configured shell, HTTP, and Python actions.
-- **Action Creator**: Forms tailored to each action type with timeout and execution mode controls.
-- **Manual Execute Modal**: Test an action immediately by submitting a test event and viewing real-time outputs.
+- **Create and execute forms**: Enter action JSON or submit a sample event to a selected action. Check the execution ID in **Executions** for outputs.
+
+#### Profiles tab
+- Create, activate, or delete profiles. Activation changes the active record, not runtime settings.
 
 #### Executions tab
 - **Execution Log**: Comprehensive table of action runs, triggers, durations, and statuses.
-- **Execution Detail Modal**: Inspect stdout, stderr, HTTP status codes, and error messages.
+- **Execution detail**: Select a row to inspect stdout, stderr, HTTP status, and errors.
 
 #### Settings tab
 - **Runtime Settings Editor**: Live tuning of `max_workers`, `queue_size`, timeouts, and persistence modes.
 
 #### Snapshots tab
-- **Save**: Download the portable configuration snapshot (settings, actions, rules) as JSON.
+- **Save**: Save to the managed store or download a JSON snapshot containing portable setting overrides, profiles, actions, and rules.
 - **Validate / Load**: Upload-based validation (errors and warnings shown), explicit confirmation, atomic load with optimistic-concurrency `If-Match`.
 
 ---
@@ -1431,8 +1468,9 @@ end-to-end event execution.
 ### Running tests
 
 ```bash
-# Run all unit, integration, contract, and e2e tests
-pytest
+# Run backend tests with coverage
+python -m pip install -e ".[dev]" pytest-cov
+python -m pytest --cov=opal_event --cov-branch --cov-report=term-missing --cov-report=html
 
 # Run only contract verification tests
 pytest tests/contract
@@ -1440,12 +1478,42 @@ pytest tests/contract
 # Run concurrency and ETag tests
 pytest tests/integration/test_concurrency.py
 
-# Lint with Ruff
-ruff check src tests
+# Run the standalone API regression against a disposable service (Bash)
+bash scripts/e2e-regression.sh
 
-# Verify SPA TypeScript types
-cd spa && npx tsc -b
+# Match backend CI static checks
+ruff check .
+ruff format --check .
 ```
+
+CI runs the backend on Python 3.11–3.13 on Linux. On Windows, the CURVE
+authenticator teardown test and POSIX executor tests are skipped. The optional
+live speech test needs a running `opal-say`; the stub-based speech test runs
+without it.
+
+### SPA unit coverage and browser regressions
+
+```bash
+cd spa
+npm ci
+npm test
+npx tsc --noEmit
+npm run build
+
+# Install the coverage provider that matches the locked Vitest release.
+npm install --no-save --package-lock=false @vitest/coverage-v8@2.1.9
+npm test -- --coverage --coverage.all '--coverage.include=src/**/*.{ts,tsx}' --coverage.reporter=html
+```
+
+The Vitest report in `spa/coverage/` measures unit tests only; Playwright does not
+contribute to it. Browser tests share a mutable backend and run with one worker.
+Start `opal-bus-svc --no-env-file --config PATH` with a disposable YAML file,
+database, and unused loopback REST and ZeroMQ ports. In `spa`, run Vite with
+`OPAL_EVENT_API_URL` set to that backend. Install Chromium with
+`npx playwright install chromium` and run `npm run test:e2e`. Playwright defaults
+to `http://localhost:5173`; set `PLAYWRIGHT_BASE_URL` if Vite uses a different
+address. **Never point these tests at shared data**: they clear event history and
+rewrite the service configuration.
 
 ---
 
@@ -1462,7 +1530,7 @@ cd spa && npx tsc -b
   `export OPAL_EVENT_API_TOKEN=<token>`.
 
 #### 3. `HTTP 412 Precondition Failed` or `HTTP 428 Precondition Required`
-- Occurs when an `If-Match` header is stale or missing during a mutating PATCH/DELETE call.
+- Occurs when `If-Match` is stale or missing on a guarded catalog write, setting write, or snapshot load.
 - When using `curl`, re-fetch the latest `ETag` from a `GET` request.
 - The CLI automatically handles this when `--if-match` is omitted.
 
@@ -1477,46 +1545,30 @@ cd spa && npx tsc -b
 
 #### 6. ZeroMQ messages not received ("slow-joiner" symptom)
 - ZeroMQ PUB/SUB connections take a brief moment to propagate subscription filters upstream.
-- Ensure publisher processes pause briefly (e.g. 100–200 ms) after connecting before transmitting.
+- A pause can reduce early loss but doesn't guarantee delivery. For a local probe,
+  see the subscription handshake in the [wire protocol example](../specs/zeromq_protocol.md#subscription-and-publishing-examples-pyzmq).
 
 ---
 
 ## 13. Appendix: operation ↔ CLI ↔ GUI map
 
-| Operation ID | Method & Path | CLI Command | Web GUI Location | Precondition |
-|---|---|---|---|---|
-| `post_api_v1_events` | `POST /api/v1/event/` | `opal bus event publish` | Events tab → Publish modal | None |
-| `get_api_v1_events` | `GET /api/v1/event/` | `opal bus event list` | Events tab → Event history | None |
-| `delete_api_v1_events` | `DELETE /api/v1/event/` | `opal bus event clear` | Events tab → Clear all events | None |
-| `get_api_v1_events_id` | `GET /api/v1/event/{id}` | `opal bus event get` | Events tab → View details | None |
-| `delete_api_v1_events_id` | `DELETE /api/v1/event/{id}` | `opal bus event remove` | Events tab → Delete event | None |
-| `get_api_v1_topics` | `GET /api/v1/topic/` | `opal bus event topics` | Events tab → Topic dropdown | ETag |
-| `get_api_v1_rules` | `GET /api/v1/rule/` | `opal bus rules list` | Rules tab → Rule catalog | ETag |
-| `post_api_v1_rules` | `POST /api/v1/rule/` | `opal bus rules create` | Rules tab → Create rule | None |
-| `get_api_v1_rules_id` | `GET /api/v1/rule/{id}` | `opal bus rules get` | Rules tab → View rule | ETag |
-| `patch_api_v1_rules_rule_id`| `PATCH /api/v1/rule/{id}` | `opal bus rules update` | Rules tab → Toggle / Edit | `If-Match` |
-| `delete_api_v1_rules_id` | `DELETE /api/v1/rule/{id}` | `opal bus rules delete` | Rules tab → Delete button | `If-Match` |
-| `post_api_v1_rules_id_test`| `POST /api/v1/rule/{id}/test`| `opal bus rules test` | Rules tab → Test dry-run | None |
-| `get_api_v1_actions` | `GET /api/v1/action/` | `opal bus actions list` | Actions tab → Action list | ETag |
-| `post_api_v1_actions` | `POST /api/v1/action/` | `opal bus actions create` | Actions tab → Create action | None |
-| `get_api_v1_actions_id` | `GET /api/v1/action/{id}` | `opal bus actions get` | Actions tab → View action | ETag |
-| `patch_api_v1_actions_action_id`| `PATCH /api/v1/action/{id}`| `opal bus actions update` | Actions tab → Toggle / Edit | `If-Match` |
-| `delete_api_v1_actions_id`| `DELETE /api/v1/action/{id}`| `opal bus actions delete` | Actions tab → Delete button | `If-Match` |
-| `post_api_v1_actions_id_execute`| `POST /api/v1/action/{id}/execute`| `opal bus actions execute`| Actions tab → Execute modal | None |
-| `get_api_v1_executions` | `GET /api/v1/execution/` | `opal bus executions list`| Executions tab → History | None |
-| `get_api_v1_executions_id`| `GET /api/v1/execution/{id}`| `opal bus executions get` | Executions tab → Details modal | None |
-| `opal_setting_list` | `GET /api/v1/config/setting/` | `opal bus config setting list` | Settings tab → View settings | ETag |
-| 
-| `opal_setting_get` | `GET /api/v1/config/setting/{key}` | `opal bus config setting show --name KEY` | Settings tab → Key editor | None |
-| `opal_setting_put` | `PUT /api/v1/config/setting/{key}` | `opal bus config setting set --name KEY --value JSON` | Settings tab → Key editor | `If-Match` |
-| `opal_setting_delete`| `DELETE /api/v1/config/setting/{key}` | `opal bus config setting remove --name KEY` | Settings tab → Key editor | `If-Match` |
-| `opal_config_save`| `POST /api/v1/config/save` | `opal bus config save` | Snapshots tab → Save | None |
-| `opal_config_validate`| `POST /api/v1/config/validate`| `opal bus config validate`| Snapshots tab → Validate | None |
-| `opal_config_load`| `POST /api/v1/config/load` | `opal bus config load` | Snapshots tab → Load | `If-Match` |
+For exact operation IDs, see the [OpenAPI contract](../openapi/opal_bus_v0.6.0.yaml)
+and [shared kernel](../openapi/shared/opal_kernel.yaml). For methods, resource
+paths, and write preconditions, see the [CLI ↔ REST map](CLI.md#17-appendix-cli--rest-mapping).
+
+| REST resource | CLI group | Web console |
+|---|---|---|
+| `/api/v1/event/` | `opal bus event` | Events: publish, filter, refresh, delete, clear |
+| `/api/v1/topic/` | `opal bus event topics` | No dedicated view |
+| `/api/v1/rule/` | `opal bus rules` | Rules: list, create, toggle, dry-run, delete |
+| `/api/v1/action/` | `opal bus actions` | Actions: list, create, toggle, execute, delete |
+| `/api/v1/execution/` | `opal bus executions` | Executions: filter by status and open a run |
+| `/api/v1/profile/` | `opal bus profile` | Profiles: list, create, activate, delete |
+| `/api/v1/config/setting/` | `opal bus config setting` | Settings: edit supported portable settings |
+| `/api/v1/config/save`, `/load`, `/validate` | `opal bus config` | Snapshots: save, validate uploads, load |
+| `/api/v1/service/*` | `opal bus service` | No dedicated view |
 
 ## 14. Cookbook
 
-Twenty runnable recipes — subscriber tailing, rule dry-runs, fan-out dispatch, live
-rule toggles, the execution audit trail, `input_schema` drops, per-key settings,
-backup round-trips, payload bounds, and direct wire publishing — all with nothing but
-`opal-bus` installed. See **[COOKBOOK.md](COOKBOOK.md)**.
+See the [Cookbook](COOKBOOK.md) for standalone Bus recipes plus optional
+examples that require other OPAL services.

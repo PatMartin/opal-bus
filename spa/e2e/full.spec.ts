@@ -1,8 +1,8 @@
 import { test, expect, Page } from "@playwright/test";
 
 /**
- * Full SPA workflow coverage against a LIVE backend on :8080 + vite dev server.
- * Run: npm run test:e2e   (with `opal-bus-svc` and `npm run dev` running)
+ * These tests mutate configuration and clear events. Use a disposable backend.
+ * Run: npm run test:e2e (with `opal-bus-svc` and `npm run dev` running).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -29,7 +29,7 @@ test.describe("SPA full workflows", () => {
     await page.goto("/");
   });
 
-  test("publish → appears in history → filter narrows → detail opens", async ({ page }) => {
+  test("published event appears in filtered history", async ({ page }) => {
     await tab(page, "Events");
     await page.getByLabel("Topic", { exact: true }).fill(TOPIC);
     await page.getByLabel("Data (JSON)", { exact: true }).fill('{"pw": true}');
@@ -65,9 +65,11 @@ test.describe("SPA full workflows", () => {
     await expect(page.locator("body")).toContainText(/queued|accepted|succeeded|submitted/i, { timeout: 5000 });
 
     // toggle enabled off → on
-    const row = page.locator("tr", { hasText: ACTION_ID });
-    await row.getByRole("button", { name: /disable|enabled/i }).first().click();
-    await expect(page.locator("body")).toContainText(ACTION_ID);
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: ACTION_ID, exact: true }) });
+    await row.getByRole("button", { name: "Disable", exact: true }).click();
+    await expect(row.getByRole("button", { name: "Enable", exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Enable", exact: true }).click();
+    await expect(row.getByRole("button", { name: "Disable", exact: true })).toBeVisible();
   });
 
   test("rule lifecycle: create → dry-run test", async ({ page }) => {
@@ -79,7 +81,7 @@ test.describe("SPA full workflows", () => {
     await page.getByLabel("Rule ID").selectOption(RULE_ID);
     await page.getByLabel("Sample event JSON", { exact: true }).fill(`{"topic": "${TOPIC}", "data": {}}`);
     await page.getByRole("button", { name: "Test", exact: true }).click();
-    await expect(page.locator("body")).toContainText(/matched/i, { timeout: 5000 });
+    await expect(page.getByText("Matched: yes", { exact: true })).toBeVisible();
   });
 
   test("rule-dispatched event produces an execution with detail", async ({ page }) => {
@@ -87,11 +89,14 @@ test.describe("SPA full workflows", () => {
     await page.getByLabel("Topic", { exact: true }).fill(TOPIC);
     await page.getByLabel("Data (JSON)", { exact: true }).fill('{"fired": "by-rule"}');
     await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByText(/^Accepted:/)).toBeVisible();
 
     await tab(page, "Executions");
-    await expect(page.locator("tr", { hasText: ACTION_ID }).first()).toBeVisible({ timeout: 8000 });
-    await page.locator("tr", { hasText: ACTION_ID }).first().click();
-    await expect(page.locator("body")).toContainText(/succeeded|queued|running|failed/i);
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: RULE_ID, exact: true }) });
+    await expect(row.getByRole("cell", { name: "completed", exact: true })).toBeVisible({ timeout: 8000 });
+    const executionId = await row.getByRole("cell").first().innerText();
+    await row.click();
+    await expect(page.getByRole("heading", { name: `Execution ${executionId} Close`, exact: true })).toBeVisible();
   });
 
   test("settings: edit queue_size, save, persists across reload", async ({ page }) => {
@@ -100,53 +105,55 @@ test.describe("SPA full workflows", () => {
     const original = await input.inputValue();
     await input.fill(String(Number(original) + 5));
     await page.getByRole("button", { name: "Save" }).click();
-    await page.waitForTimeout(800);
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 
     await page.reload();
     await tab(page, "Settings");
     await expect(page.getByLabel("Queue size", { exact: true })).toHaveValue(String(Number(original) + 5), { timeout: 5000 });
 
     // restore
-    await page.getByLabel("Queue size", { exact: true }).fill(original);
+    await input.fill(original);
+    const restored = page.waitForResponse((response) =>
+      response.request().method() === "PUT" && response.url().endsWith("/config/setting/execution.queue_size"),
+    );
     await page.getByRole("button", { name: "Save" }).click();
+    expect((await restored).ok()).toBe(true);
   });
 
-  test("backup: export → validate → import round-trip", async ({ page }) => {
-    await tab(page, "Backup");
+  test("snapshot: download, validate and load round-trip", async ({ page }) => {
+    await tab(page, "Snapshots");
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download backup" }).click();
+    await page.getByRole("button", { name: "Download snapshot", exact: true }).click();
     const download = await downloadPromise;
-    const path = await download.path();
-    expect(path).toBeTruthy();
-
-    await page.locator('input[type="file"]').setInputFiles(path!);
-    await expect(page.locator("body")).toContainText(/backup is valid/i, { timeout: 8000 });
-
-    await page.getByLabel(/I understand this replaces/).check();
-    await page.getByRole("button", { name: /import backup/i }).click();
-    await expect(page.locator("body")).toContainText(/import succeeded|new revision/i, { timeout: 8000 });
+    const fileName = download.suggestedFilename();
+    const path = test.info().outputPath(fileName);
+    await download.saveAs(path);
+    await page.getByLabel("Snapshot file (.json)").setInputFiles(path);
+    await expect(page.getByText(`${fileName} is valid.`, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: `Load ${fileName}`, exact: true }).click();
+    await expect(page.getByText("Snapshot applied.", { exact: true })).toBeVisible();
   });
 
   test("clear all events (confirm dialog)", async ({ page }) => {
     await tab(page, "Events");
+    const rows = page.getByRole("row").filter({ has: page.getByRole("cell", { name: TOPIC, exact: true }) });
+    await expect(rows.first()).toBeVisible();
+    const cleared = page.waitForResponse((response) =>
+      response.request().method() === "DELETE" && response.url().endsWith("/api/v1/event/"),
+    );
     await page.getByRole("button", { name: "Clear all events" }).click();
-    await page.getByLabel("Filter by topic").fill(TOPIC);
-    await page.getByRole("button", { name: "Refresh" }).click();
-    await expect(page.locator("tr", { hasText: TOPIC })).toHaveCount(0);
+    expect((await cleared).status()).toBe(204);
+    await expect(page.getByText(/^No events stored/)).toBeVisible();
   });
 
   test("cleanup: delete test rule and action", async ({ page }) => {
     await tab(page, "Rules");
     const ruleRow = page.locator("tr", { hasText: RULE_ID });
-    if (await ruleRow.count()) {
-      await ruleRow.getByRole("button", { name: /delete/i }).click();
-      await expect(page.locator("tr", { hasText: RULE_ID })).toHaveCount(0);
-    }
+    await ruleRow.getByRole("button", { name: /delete/i }).click();
+    await expect(ruleRow).toHaveCount(0);
     await tab(page, "Actions");
     const actionRow = page.locator("tr", { hasText: ACTION_ID });
-    if (await actionRow.count()) {
-      await actionRow.getByRole("button", { name: /delete/i }).click();
-      await expect(page.locator("tr", { hasText: ACTION_ID })).toHaveCount(0);
-    }
+    await actionRow.getByRole("button", { name: /delete/i }).click();
+    await expect(actionRow).toHaveCount(0);
   });
 });

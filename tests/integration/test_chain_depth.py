@@ -9,6 +9,7 @@ correlation context Think propagates.
 import json
 import time
 import uuid
+from datetime import UTC, datetime
 
 import zmq
 from fastapi.testclient import TestClient
@@ -130,44 +131,56 @@ def test_execute_at_limit_rejected_and_think_boundary(tmp_path):
 
 
 def test_zmq_envelope_depth_enforced_and_audited(tmp_path):
-    cfg, out = _count_cfg(tmp_path)
+    cfg, _ = _count_cfg(tmp_path)
     client, _ = _client(tmp_path, cfg)
-    with client:
-        s = zmq.Context.instance().socket(zmq.PUB)
+    with client, zmq.Context.instance().socket(zmq.XPUB) as s:
+        s.linger = 0
         s.connect(cfg["zeromq"]["publishers"])
-        time.sleep(0.5)
+        # Wait for the observer's all-topics subscription to reach the publisher.
+        assert s.poll(timeout=10_000, flags=zmq.POLLIN), "no observer subscription from the broker"
+        assert s.recv() == b"\x01"
         topic = _topic()
         stats0 = client.app.state.service.metrics.snapshot()
 
         def send(depth):
+            event_id = str(uuid.uuid4())
             s.send_multipart(
                 [
                     topic.encode(),
                     json.dumps(
                         {
-                            "id": str(uuid.uuid4()),
+                            "id": event_id,
                             "topic": topic,
                             "source": "zmq",
                             "type": "test",
-                            "timestamp": "2026-01-01T00:00:00+00:00",
+                            "timestamp": datetime.now(UTC).isoformat(),
                             "data": {},
                             "opal_chain_depth": depth,
                         }
                     ).encode(),
                 ]
             )
-            time.sleep(1.2)
+            return event_id
 
-        send(16)  # at limit -> dispatch refused, event persisted
-        send("bad")  # invalid metadata -> dropped as malformed
-        send(15)  # under limit -> dispatches
+        blocked = send(16)
+        malformed = send("bad")
+        allowed = send(15)
+
+        deadline = time.monotonic() + 10
+        while True:
+            response = client.get("/api/v1/event/", params={"topic": topic})
+            assert response.status_code == 200
+            events = {event["id"]: event["matched"] for event in response.json()}
+            if allowed in events or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
 
         stats = client.app.state.service.metrics.snapshot()
         assert stats.get("chain_depth_rejections", 0) - stats0.get("chain_depth_rejections", 0) == 1
         assert stats["invalid_events"] - stats0["invalid_events"] == 1
-        events = [e for e in client.get("/api/v1/event/").json() if e["topic"] == topic]
-        assert len(events) == 2  # blocked + good persisted; malformed dropped pre-persistence
-        s.close(0)
+        assert malformed not in events
+        assert events == {blocked: False, allowed: True}
+        assert [execution["event_id"] for execution in _execs(client)] == [allowed]
 
 
 def test_custom_limit_config(tmp_path):
