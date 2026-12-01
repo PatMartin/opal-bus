@@ -53,8 +53,7 @@ with ctx.socket(zmq.XPUB) as pub:
     # With the default local service running, its observer subscribes to all topics.
     if not pub.poll(5000, zmq.POLLIN) or pub.recv() != b"\x01":
         raise RuntimeError("No all-topics subscription from the local service")
-    event = {"id": str(uuid.uuid4()), "topic": "intent.recognized",
-             "source": "demo", "data": {"intent": "lights.turn_on"}}
+    event = {"id": str(uuid.uuid4()), "topic": "intent.recognized", "source": "demo", "data": {"intent": "lights.turn_on"}}
     pub.send_multipart([event["topic"].encode("utf-8"), json.dumps(event).encode("utf-8")])
 ```
 
