@@ -556,7 +556,7 @@ rules:
 
 ## 5. REST API reference
 
-The [OpenAPI contract](../openapi/opal_bus_v0.6.0.yaml) defines the application
+The [OpenAPI contract](../openapi/opal_bus_v0.7.0.yaml) defines the application
 routes under `/api/v1`. The examples assume the starter loopback service with
 authentication disabled. When enabled, add this header:
 
@@ -961,7 +961,7 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/config/load \
 - Service: `POST /api/v1/service/start` schedules a restart of a running service,
   `POST /api/v1/service/stop` schedules shutdown, and `GET /api/v1/service/log`
   tails the managed log. The CLI can also cold-start locally when REST is
-  unreachable. There are no Bus `/api/v1/health/*` endpoints in v0.6.0; use
+  unreachable. There are no Bus `/api/v1/health/*` endpoints in v0.7.0; use
   `GET /api/v1/topic/` as a connectivity probe, not an end-to-end readiness guarantee.
 
 ---
@@ -1552,7 +1552,7 @@ rewrite the service configuration.
 
 ## 13. Appendix: operation ↔ CLI ↔ GUI map
 
-For exact operation IDs, see the [OpenAPI contract](../openapi/opal_bus_v0.6.0.yaml)
+For exact operation IDs, see the [OpenAPI contract](../openapi/opal_bus_v0.7.0.yaml)
 and [shared kernel](../openapi/shared/opal_kernel.yaml). For methods, resource
 paths, and write preconditions, see the [CLI ↔ REST map](CLI.md#17-appendix-cli--rest-mapping).
 

@@ -1,6 +1,6 @@
 # Opal Bus v1 — ZeroMQ Wire Protocol
 
-**Status:** v1 wire protocol for the [Opal Bus v0.6.0 REST contract](../openapi/opal_bus_v0.6.0.yaml). ZeroMQ is a separate transport, not an HTTP API.
+**Status:** v1 wire protocol for the [Opal Bus v0.7.0 REST contract](../openapi/opal_bus_v0.7.0.yaml). ZeroMQ is a separate transport, not an HTTP API.
 
 ## Architecture
 

@@ -6,7 +6,7 @@ event and topic inspection, rules and actions catalogs, execution history, live-
 settings, configuration snapshots, and managed service operations.
 
 The CLI is a thin REST client. **Every command calls the Opal Bus REST API** through the operations
-declared in the authoritative OpenAPI 3.1 specification (`openapi/opal_bus_v0.6.0.yaml`). It never accesses
+declared in the authoritative OpenAPI 3.1 specification (`openapi/opal_bus_v0.7.0.yaml`). It never accesses
 the SQLite database or ZeroMQ sockets directly. The server must therefore be running, either locally or
 on a remote host.
 
@@ -1452,7 +1452,7 @@ done
 ## 17. Appendix: CLI ↔ REST mapping
 
 All REST endpoints reside under `/api/v1`. Collection endpoints use trailing slashes. All OpenAPI
-operations declared in `openapi/opal_bus_v0.6.0.yaml` (including `openapi/shared/opal_kernel.yaml`) are
+operations declared in `openapi/opal_bus_v0.7.0.yaml` (including `openapi/shared/opal_kernel.yaml`) are
 mapped below:
 
 | CLI command | HTTP method | API endpoint | If-Match / ETag |
