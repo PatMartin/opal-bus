@@ -1,4 +1,4 @@
-"""``/api/v1/config`` snapshots (v0.6.0): save (managed/response destinations), atomic
+"""``/api/v1/config`` snapshots (v0.7.0): save (managed/response destinations), atomic
 load under mandatory If-Match (428/412), non-mutating validate, module/format guards,
 and atomic recovery — a failed load preserves the prior configuration."""
 
@@ -109,7 +109,7 @@ class TestConfigLoad:
         assert "opal-bus" in resp.json()["errors"][0]["message"]
 
     def test_personas_snapshot_section_rejected_as_unknown(self, app_client):
-        """Kernel 0.6.0 removed the persona resource section (x-opal-snapshot.resources is now
+        """Kernel 0.7.0 removed the persona resource section (x-opal-snapshot.resources is now
         profiles/rules/actions): a snapshot carrying a 'personas' section — e.g. written by a
         v0.5.0 service — must fail unknown_section on load AND validate, with no mutation."""
         snap = _save(app_client)["snapshot"]

@@ -126,7 +126,7 @@ class TestScopeMisconfiguration:
             assert c.get("/api/v1/action/", headers=_ADMIN).status_code == 200
 
     def test_openapi_document_remains_open(self, scoped_client) -> None:
-        """The machine-readable contract stays fetchable without a credential (kernel 0.6.0
+        """The machine-readable contract stays fetchable without a credential (kernel 0.7.0
         retires the unauthenticated health probes; /openapi.json is the remaining open surface)."""
         with scoped_client as c:
             assert c.get("/openapi.json").status_code == 200

@@ -125,7 +125,7 @@ def run(name, fn):
 
 
 def t_connectivity():
-    """Kernel 0.6.0 retires /api/v1/health/*; topic discovery is the remaining cheap GET that
+    """Kernel 0.7.0 retires /api/v1/health/*; topic discovery is the remaining cheap GET that
     proves the service is up and the observer pipeline is wired."""
     r = CLIENT.get("/api/v1/topic/")
     check(r.status_code == 200, f"GET /api/v1/topic/ -> {r.status_code}; is opal-bus-svc running?")
@@ -534,7 +534,7 @@ def t_zmq_publish():
 
 def t_zmq_invalid_frame():
     """frame topic != envelope topic -> observer must reject it (stats counters are no longer
-    REST-observable in 0.6.0, so rejection is proven by absence: a valid event sent *after* the
+    REST-observable in 0.7.0, so rejection is proven by absence: a valid event sent *after* the
     invalid frame lands, but the mismatched one never does)."""
     bad_topic = f"{TOPIC_BASE}.frame"
     mismatched = f"mismatched.{RUN}"

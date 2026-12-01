@@ -10,7 +10,7 @@ import httpx
 
 DEFAULT_API_URL = "http://127.0.0.1:8080"
 
-# operationId -> (method, path template). Must match opal_bus_v0.6.0.yaml (verified by contract tests).
+# operationId -> (method, path template). Must match opal_bus_v0.7.0.yaml (verified by contract tests).
 OPERATIONS: dict[str, tuple[str, str]] = {
     "publish_event": ("POST", "/api/v1/event/"),
     "list_events": ("GET", "/api/v1/event/"),

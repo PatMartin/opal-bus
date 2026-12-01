@@ -1,6 +1,6 @@
 """Readiness gating internals: executor liveness, rejected config reloads, publish refusal.
 
-The kernel v0.6.0 contract retires the ``GET /api/v1/health/*`` surface entirely — readiness is no
+The kernel v0.7.0 contract retires the ``GET /api/v1/health/*`` surface entirely — readiness is no
 longer an HTTP concept. ``service.is_ready()`` remains the internal gate that ``POST /api/v1/event/``
 consults before admitting an event; these tests exercise that gate directly plus the publish
 consistency the health probes used to assert.

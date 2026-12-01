@@ -1,4 +1,4 @@
-"""Pydantic models mirroring the schemas in ``openapi/opal_bus_v0.6.0.yaml``.
+"""Pydantic models mirroring the schemas in ``openapi/opal_bus_v0.7.0.yaml``.
 
 Field names, types, constraints, and ``additionalProperties: false`` semantics are kept in lock-step with the
 OpenAPI contract. The contract is authoritative; do not add fields here that are not present there.
@@ -365,7 +365,7 @@ ExecutionList = list[Execution]
 
 
 # --------------------------------------------------------------------------------------
-# Personas: retired by kernel 0.6.0 (the structured persona registry contract was removed;
+# Personas: retired by kernel 0.7.0 (the structured persona registry contract was removed;
 # ``OpalPersona`` is now a bare string unused by this module). ``PersonaRead`` is retained
 # only so existing config files with a stored ``personas:`` section still parse — the
 # records are inert: unreachable via REST/CLI and excluded from snapshots.
@@ -641,14 +641,14 @@ class Settings(Strict):
     persistence: PersistenceSettings
     actions: list[Action] = Field(default_factory=list)
     rules: list[Rule] = Field(default_factory=list)
-    # Inert stored records only (kernel 0.6.0 retired the persona surface): kept so existing
+    # Inert stored records only (kernel 0.7.0 retired the persona surface): kept so existing
     # config files still parse; unreachable via REST/CLI and excluded from snapshots.
     personas: list[PersonaRead] = Field(default_factory=list)
     profiles: list[Profile] = Field(default_factory=list)
 
 
 # --------------------------------------------------------------------------------------
-# Configuration snapshots (v0.6.0 kernel ``config`` tag): OpalConfigSnapshot envelope
+# Configuration snapshots (v0.7.0 kernel ``config`` tag): OpalConfigSnapshot envelope
 # and the save/load/validate request/response shapes.
 # --------------------------------------------------------------------------------------
 

@@ -11,7 +11,7 @@ import yaml
 
 from opal_event.cli.client import OPERATIONS as CLI_OPERATIONS
 
-CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.6.0.yaml"
+CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.7.0.yaml"
 SPA_MANIFEST_PATH = Path(__file__).resolve().parents[2] / "spa" / "src" / "api.operations.json"
 
 # Contract operations declared but not yet wired into the REST app — empty; full parity
@@ -21,7 +21,7 @@ PENDING_OPS: frozenset[str] = frozenset()
 
 @functools.lru_cache(maxsize=1)
 def load_contract_operations() -> dict[str, tuple[str, str]]:
-    """operationId -> (method, path) for the whole contract. opal_bus_v0.6.0.yaml declares
+    """operationId -> (method, path) for the whole contract. opal_bus_v0.7.0.yaml declares
     shared endpoints as path-level ``$ref`` into ``shared/opal_kernel.yaml``'s
     ``components/pathItems`` — resolve those references so shared ops get the same parity
     checks as service-local ones."""
@@ -57,18 +57,18 @@ class TestContractCoverage:
     def _kernel(self) -> dict:
         return yaml.safe_load((CONTRACT_PATH.parent / "shared" / "opal_kernel.yaml").read_text(encoding="utf-8"))
 
-    def test_v060_module_identity_declarations(self):
-        """v0.6.0: document identity, snapshot module and profile compartment
+    def test_v070_module_identity_declarations(self):
+        """v0.7.0: document identity, snapshot module and profile compartment
         all declare the opal-bus identity."""
         spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
         assert spec["info"]["title"] == "Opal Bus API"
-        assert spec["info"]["version"] == "0.6.0"
+        assert spec["info"]["version"] == "0.7.0"
         assert spec["x-opal-snapshot"]["module"] == "opal-bus"
         assert spec["x-opal-profile-namespace"]["compartment"] == "opal-bus"
         assert spec["x-opal-snapshot"]["resources"] == ["profiles", "rules", "actions"]
 
-    def test_v060_health_and_persona_surface_retired(self):
-        """Kernel 0.6.0 removes the health probes and the structured persona registry:
+    def test_health_and_persona_surface_retired(self):
+        """The health probes and the structured persona registry stay retired:
         no health pathItems/schemas, no persona pathItems, and OpalPersona is a bare
         string (the retired CRUD contract is documented by x-opal-persona v2.0)."""
         kernel = self._kernel()
@@ -79,7 +79,7 @@ class TestContractCoverage:
         for gone in ("OpalHealthReport", "OpalHealthProbe", "OpalPersonaRead", "OpalPersonaCreate", "OpalPersonaUpdate"):
             assert gone not in schemas, f"{gone} still declared in kernel"
         persona = schemas["OpalPersona"]
-        assert persona["type"] == "string", "OpalPersona is a bare string schema in 0.6.0"
+        assert persona["type"] == "string", "OpalPersona is a bare string schema in the kernel"
         assert kernel["x-opal-persona"]["version"] == "2.0"
 
         spec = yaml.safe_load(CONTRACT_PATH.read_text(encoding="utf-8"))
@@ -198,8 +198,8 @@ class TestSelfDescribingActions:
             assert props["keywords"]["maxItems"] == 16
             assert props["suggested_prompts"]["maxItems"] == 8
 
-    def test_v060_paths_and_retired_resources(self) -> None:
-        """v0.6.0: the full current path set plus every retired surface — pre-0.5.0
+    def test_v070_paths_and_retired_resources(self) -> None:
+        """v0.7.0: the full current path set plus every retired surface — pre-0.5.0
         removals (info/stats/backup/plural collections) and the 0.6.0 removals
         (health probes, persona CRUD, the pre-remount /api/v1/setting/* paths)."""
         spec = self._spec()

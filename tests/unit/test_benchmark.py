@@ -1,7 +1,7 @@
 """Lightweight tests for benchmark.py scenario isolation and accounting — no real service.
 A fake httpx client + fake ZMQ publisher exercise configure_rules and run_scenario offline.
 Drain/execution waits are driven by GET /api/v1/event/{id} + /api/v1/execution/?event_id=
-visibility (kernel 0.6.0 retires the /health stats counters the old tests polled)."""
+visibility (kernel 0.7.0 retires the /health stats counters the old tests polled)."""
 
 from __future__ import annotations
 

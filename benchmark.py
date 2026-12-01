@@ -17,7 +17,7 @@ What is measured, per scenario:
                  (requires >=1 enabled rule; skipped when rule_count == 0)
 
 Interpretation notes:
-  - Kernel 0.6.0 retires /api/v1/health/* and the details.stats counters, so drain and execution
+  - Kernel 0.7.0 retires /api/v1/health/* and the details.stats counters, so drain and execution
     progress are proven by a marker event: the LAST accepted send carries a known id, and because
     the observer consumes sequentially, its landing implies the backlog before it was processed.
     Per-event observed/matched counts, queue depth and drop counters are no longer REST-observable.
@@ -104,7 +104,7 @@ def make_config(tmp: Path) -> Path:
 
 def wait_ready(base_url: str) -> None:
     deadline = time.monotonic() + READY_TIMEOUT_S
-    # kernel 0.6.0 retires /api/v1/health/* — topic discovery is the cheap readiness signal.
+    # kernel 0.7.0 retires /api/v1/health/* — topic discovery is the cheap readiness signal.
     while time.monotonic() < deadline:
         try:
             if httpx.get(f"{base_url}/api/v1/topic/", timeout=2).status_code == 200:

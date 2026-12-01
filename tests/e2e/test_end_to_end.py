@@ -51,7 +51,7 @@ class TestEndToEndPipeline:
             resp3 = app_client.post("/api/v1/event/", json={"topic": "queue.e2e", "data": {"n": 3}})
             assert resp3.status_code == 202
 
-            # 3. Per opal_bus_v0.6.0.yaml publish_event: a saturated publisher queue only loses the
+            # 3. Per opal_bus_v0.7.0.yaml publish_event: a saturated publisher queue only loses the
             # fan-out copy (stats.fanout_dropped) — admission itself is never refused. The 4th publish
             # is still accepted...
             resp4 = app_client.post("/api/v1/event/", json={"topic": "queue.e2e", "data": {"n": 4}})

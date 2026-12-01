@@ -37,7 +37,7 @@ class TestRestAuth:
             assert resp.status_code == 401
 
     def test_openapi_document_does_not_require_auth(self, make_client, monkeypatch):
-        """Kernel 0.6.0 retires the unauthenticated /health/* probes; the served contract
+        """Kernel 0.7.0 retires the unauthenticated /health/* probes; the served contract
         document is the remaining open surface."""
         monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
