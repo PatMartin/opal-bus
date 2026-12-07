@@ -1,4 +1,4 @@
-"""Tests for the OPAL dotenv policy: `opal_event.dotenv.prepare` and its wiring
+"""Tests for the OPAL dotenv policy: `opal_bus.dotenv.prepare` and its wiring
 into the service entry point (`opal-bus-svc`) and the `opal bus` CLI."""
 
 from __future__ import annotations
@@ -10,10 +10,10 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from opal_event.cli.client import ApiClient
-from opal_event.cli.main import bus_app
-from opal_event.config import Settings, _apply_environment, dotenv_baseline
-from opal_event.dotenv import DotenvError, prepare
+from opal_bus.cli.client import ApiClient
+from opal_bus.cli.main import bus_app
+from opal_bus.config import Settings, _apply_environment, dotenv_baseline
+from opal_bus.dotenv import DotenvError, prepare
 
 _TRACKED = ("OPAL_DOTENV_FILE", "OPAL_NO_DOTENV", "APP_VALUE", "APP_TOKEN", "OPAL_BUS_PORT")
 
@@ -144,7 +144,7 @@ def test_creation_failure_warns_and_continues(tmp_path, monkeypatch):
     def _fail(path, values):
         raise OSError("read-only directory")
 
-    monkeypatch.setattr("opal_event.dotenv.create_default_env", _fail)
+    monkeypatch.setattr("opal_bus.dotenv.create_default_env", _fail)
     with pytest.warns(RuntimeWarning, match="could not initialize"):
         result = prepare(baseline={"APP_VALUE": "x"})
     assert result.created is False
@@ -210,7 +210,7 @@ def test_cli_dotenv_controls(tmp_path, monkeypatch):
 
 def test_service_entrypoint_rejects_missing_env_file(tmp_path, monkeypatch):
     """opal-bus-svc --env-file with a missing file exits via parser.error."""
-    from opal_event.__main__ import main
+    from opal_bus.__main__ import main
 
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as exc:

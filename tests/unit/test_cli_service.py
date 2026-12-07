@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 from typer.testing import CliRunner
 
-from opal_event.cli import main as cli_main
-from opal_event.cli.client import ApiClient
+from opal_bus.cli import main as cli_main
+from opal_bus.cli.client import ApiClient
 
 runner = CliRunner()
 

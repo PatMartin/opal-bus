@@ -5,9 +5,9 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from opal_event.models import EventInput
-from opal_event.normalization import is_rfc3339_datetime, is_uuid_string, normalize_event, utc_now_iso
-from opal_event.zeromq_broker import parse_and_normalize
+from opal_bus.models import EventInput
+from opal_bus.normalization import is_rfc3339_datetime, is_uuid_string, normalize_event, utc_now_iso
+from opal_bus.zeromq_broker import parse_and_normalize
 
 
 class TestNormalizeEvent:

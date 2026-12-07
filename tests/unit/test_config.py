@@ -1,7 +1,7 @@
 import pytest
 import yaml
 
-from opal_event.config import ConcurrentUpdateError, ConfigStore
+from opal_bus.config import ConcurrentUpdateError, ConfigStore
 from tests.conftest import base_config, free_port
 
 

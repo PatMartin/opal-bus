@@ -11,8 +11,8 @@ import threading
 import pytest
 import zmq
 
-from opal_event.config import ConfigStore
-from opal_event.service import EventService
+from opal_bus.config import ConfigStore
+from opal_bus.service import EventService
 from tests.conftest import base_config, write_config
 
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from opal_event.cli.client import OPERATIONS as CLI_OPERATIONS
+from opal_bus.cli.client import OPERATIONS as CLI_OPERATIONS
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "openapi" / "opal_bus_v0.7.0.yaml"
 SPA_MANIFEST_PATH = Path(__file__).resolve().parents[2] / "spa" / "src" / "api.operations.json"

@@ -10,8 +10,8 @@ import uuid
 import zmq
 from fastapi.testclient import TestClient
 
-from opal_event.app import create_app
-from opal_event.zeromq_broker import PublisherQueueFullError
+from opal_bus.app import create_app
+from opal_bus.zeromq_broker import PublisherQueueFullError
 from tests.conftest import base_config, write_config
 
 

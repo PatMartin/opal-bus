@@ -4,12 +4,12 @@ import time
 
 import pytest
 
-import opal_event.executor as executor_module
-from opal_event.actions import ExecutionOutcome
-from opal_event.db import Database
-from opal_event.executor import Executor
-from opal_event.metrics import Metrics
-from opal_event.models import ExecutionSettings, SecuritySettings, ShellAction
+import opal_bus.executor as executor_module
+from opal_bus.actions import ExecutionOutcome
+from opal_bus.db import Database
+from opal_bus.executor import Executor
+from opal_bus.metrics import Metrics
+from opal_bus.models import ExecutionSettings, SecuritySettings, ShellAction
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="requires POSIX executables (/bin/echo, /bin/sleep, /bin/true)")
 
@@ -141,7 +141,7 @@ class TestExecutor:
             action_fail = ShellAction(id="exploding_action", type="shell", mode="exec", executable="/bin/echo", args=["boom"])
             action_ok = ShellAction(id="ok_action", type="shell", mode="exec", executable="/bin/echo", args=["hello"])
 
-            import opal_event.executor as executor_module
+            import opal_bus.executor as executor_module
 
             original_run_action = executor_module.run_action
 
@@ -223,7 +223,7 @@ class TestExecutor:
         worker_busy = threading.Event()
         unblock_worker = threading.Event()
 
-        import opal_event.executor as executor_module
+        import opal_bus.executor as executor_module
 
         original_run_action = executor_module.run_action
 
@@ -361,7 +361,7 @@ class TestExecutor:
         worker_busy = threading.Event()
         unblock_worker = threading.Event()
 
-        import opal_event.executor as executor_module
+        import opal_bus.executor as executor_module
 
         original_run_action = executor_module.run_action
 
@@ -501,7 +501,7 @@ class TestExecutor:
         job1_started = threading.Event()
         unblock_job1 = threading.Event()
 
-        import opal_event.executor as executor_module
+        import opal_bus.executor as executor_module
 
         original_run_action = executor_module.run_action
 
@@ -583,7 +583,7 @@ class TestExecutor:
         jobs_started = threading.Barrier(4)  # 3 worker threads + test thread
         unblock_jobs = threading.Event()
 
-        import opal_event.executor as executor_module
+        import opal_bus.executor as executor_module
 
         original_run_action = executor_module.run_action
 

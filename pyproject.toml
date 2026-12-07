@@ -27,9 +27,9 @@ dependencies = [
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.4"]
 
 [project.scripts]
-opal = "opal_event.cli.main:app"
-opal-bus = "opal_event.cli.main:bus_app"
-opal-bus-svc = "opal_event.__main__:main"
+opal = "opal_bus.cli.main:app"
+opal-bus = "opal_bus.cli.main:bus_app"
+opal-bus-svc = "opal_bus.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -49,7 +49,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["B008"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["opal_event", "conftest"]
+known-first-party = ["opal_bus", "conftest"]
 
 [dependency-groups]
 dev = [

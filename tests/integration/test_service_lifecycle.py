@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from opal_event.lifecycle import ServiceProcessManager
+from opal_bus.lifecycle import ServiceProcessManager
 
 
 def test_service_log_404_without_file(app_client):

@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from opal_event.app import create_app
+from opal_bus.app import create_app
 from tests.conftest import base_config, write_config
 
 _SECURITY = {

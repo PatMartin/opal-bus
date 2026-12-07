@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import UTC, datetime
 
-from opal_event.db import Database
+from opal_bus.db import Database
 
 
 def make_event(event_id: str, topic: str = "vision.object.detected", source: str = "test") -> dict:
@@ -202,7 +202,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -216,7 +216,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -238,7 +238,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -254,7 +254,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -273,7 +273,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -294,7 +294,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")
@@ -313,7 +313,7 @@ class TestRetention:
             def now(cls, tz=None):
                 return datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)
 
-        import opal_event.db as db_module
+        import opal_bus.db as db_module
 
         monkeypatch.setattr(db_module, "datetime", Frozen)
         db = Database(tmp_path / "t.db")

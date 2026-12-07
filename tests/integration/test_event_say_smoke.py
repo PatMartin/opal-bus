@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from opal_event.app import create_app
+from opal_bus.app import create_app
 from tests.conftest import base_config, write_config
 
 RATE = 22050
@@ -70,7 +70,7 @@ def _service(tmp_path, say_url, wav_out):
                 "id": "speak",
                 "type": "python",
                 "enabled": True,
-                "module": "opal_event.plugins.say_request",
+                "module": "opal_bus.plugins.say_request",
                 "function": "request_speech",
                 "timeout_seconds": 30,
             }

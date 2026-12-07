@@ -6,8 +6,8 @@ import time
 import pytest
 import zmq
 
-from opal_event.models import CurveSettings, ZeroMqSettings
-from opal_event.zeromq_broker import Broker, PublisherQueueFullError, parse_and_normalize
+from opal_bus.models import CurveSettings, ZeroMqSettings
+from opal_bus.zeromq_broker import Broker, PublisherQueueFullError, parse_and_normalize
 from tests.conftest import free_port
 
 
@@ -395,7 +395,7 @@ class TestParseAndNormalize:
     def test_rejects_invalid_wire_topics(self, topic_bytes):
         import json
 
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         payload = json.dumps({"topic": topic_bytes.decode("ascii"), "data": {}}).encode()
         with pytest.raises(InvalidEventError):
@@ -404,7 +404,7 @@ class TestParseAndNormalize:
     def test_rejects_non_utf8_topic(self):
         import json
 
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         with pytest.raises(InvalidEventError):
             parse_and_normalize(b"\xff\xfe", json.dumps({"topic": "x", "data": {}}).encode(), max_event_bytes=1_000_000)
@@ -421,7 +421,7 @@ class TestParseAndNormalize:
         ids=["malformed-json", "non-object", "missing-topic", "missing-data", "non-string-topic"],
     )
     def test_rejects_malformed_envelopes(self, envelope):
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         payload = envelope if isinstance(envelope, bytes) else envelope.encode()
         with pytest.raises(InvalidEventError):
@@ -443,7 +443,7 @@ class TestParseAndNormalize:
     def test_rejects_malformed_metadata(self, patch):
         import json
 
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         envelope = {"topic": "a.b", "data": {}, **patch}
         with pytest.raises(InvalidEventError):
@@ -459,7 +459,7 @@ class TestParseAndNormalize:
     def test_rejects_source_exceeding_128_chars(self):
         import json
 
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         envelope = {"topic": "a.b", "data": {}, "source": "s" * 129}
         with pytest.raises(InvalidEventError, match="Event schema"):
@@ -475,7 +475,7 @@ class TestParseAndNormalize:
     def test_rejects_missing_data_key(self):
         import json
 
-        from opal_event.zeromq_broker import InvalidEventError
+        from opal_bus.zeromq_broker import InvalidEventError
 
         with pytest.raises(InvalidEventError):
             parse_and_normalize(b"a.b", json.dumps({"topic": "a.b"}).encode(), max_event_bytes=1_000_000)
@@ -484,7 +484,7 @@ class TestParseAndNormalize:
         """The schema gate guarantees observer-normalized events satisfy the REST Event model."""
         import json
 
-        from opal_event.models import Event
+        from opal_bus.models import Event
 
         env = {"topic": "a.b", "data": None, "source": "s", "session_id": "x"}
         normalized = parse_and_normalize(b"a.b", json.dumps(env).encode(), max_event_bytes=1_000_000)

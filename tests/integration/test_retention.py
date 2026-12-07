@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from opal_event.config import ConfigStore
-from opal_event.db import Database
-from opal_event.service import EventService
+from opal_bus.config import ConfigStore
+from opal_bus.db import Database
+from opal_bus.service import EventService
 from tests.conftest import base_config, write_config
 
 

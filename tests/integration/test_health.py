@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-from opal_event.zeromq_broker import Broker
+from opal_bus.zeromq_broker import Broker
 
 
 def _wait_until(predicate, timeout=3.0, interval=0.02):

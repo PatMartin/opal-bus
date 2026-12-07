@@ -8,8 +8,8 @@ import time
 
 import pytest
 
-from opal_event.actions.http import run_http_action
-from opal_event.models import AllowedHttpDestination, HttpAction
+from opal_bus.actions.http import run_http_action
+from opal_bus.models import AllowedHttpDestination, HttpAction
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

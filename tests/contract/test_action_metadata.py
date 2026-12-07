@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
-from opal_event.models import Action
+from opal_bus.models import Action
 
 _ADAPTER = TypeAdapter(Action)
 

@@ -300,7 +300,7 @@ def t_action_create_and_conflict():
         "id": ACTION_ID,
         "type": "python",
         "enabled": True,
-        "module": "opal_event.plugins.example",
+        "module": "opal_bus.plugins.example",
         "function": "handle_event",
         "timeout_seconds": 10,
     }
@@ -442,7 +442,7 @@ def t_e2e_pipeline():
         "id": E2E_ACTION_ID,
         "type": "python",
         "enabled": True,
-        "module": "opal_event.plugins.example",
+        "module": "opal_bus.plugins.example",
         "function": "handle_event",
         "timeout_seconds": 10,
     }

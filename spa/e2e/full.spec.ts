@@ -19,7 +19,7 @@ async function tab(page: Page, name: string) {
 }
 
 const ACTION_JSON = (id: string) =>
-  `{"id":"${id}","type":"python","enabled":true,"module":"opal_event.plugins.example","function":"handle_event","timeout_seconds":5}`;
+  `{"id":"${id}","type":"python","enabled":true,"module":"opal_bus.plugins.example","function":"handle_event","timeout_seconds":5}`;
 const RULE_JSON = (id: string, topic: string) =>
   `{"id":"${id}","enabled":true,"topic":"${topic}","conditions":[],"actions":["${ACTION_ID}"]}`;
 

@@ -1,6 +1,6 @@
 import pytest
 
-from opal_event.templating import TemplateError, render_value
+from opal_bus.templating import TemplateError, render_value
 
 
 class TestRenderValue:

@@ -1,7 +1,7 @@
 import pytest
 
-from opal_event.models import AllowedHttpDestination
-from opal_event.security import HttpDestinationError, resolve_and_check
+from opal_bus.models import AllowedHttpDestination
+from opal_bus.security import HttpDestinationError, resolve_and_check
 
 ALLOWLIST = [AllowedHttpDestination(host="127.0.0.1", ports=[9000], schemes=["http"])]
 
@@ -34,8 +34,8 @@ class TestResolveAndCheck:
 
 class TestRunHttpActionHeaders:
     def test_normal_headers_passed_and_trust_env_false(self, monkeypatch):
-        from opal_event.actions.http import run_http_action
-        from opal_event.models import HttpAction
+        from opal_bus.actions.http import run_http_action
+        from opal_bus.models import HttpAction
 
         action = HttpAction(
             id="test_http",
@@ -76,8 +76,8 @@ class TestRunHttpActionHeaders:
         assert captured["headers"]["x-dynamic"] == "prefix-alice"
 
     def test_invalid_header_value_non_string_fails(self):
-        from opal_event.actions.http import run_http_action
-        from opal_event.models import HttpAction
+        from opal_bus.actions.http import run_http_action
+        from opal_bus.models import HttpAction
 
         action = HttpAction(
             id="test_http",
@@ -98,8 +98,8 @@ class TestRunHttpActionHeaders:
 
 class TestRunHttpActionStreaming:
     def test_small_response_preserves_json_result(self, monkeypatch):
-        from opal_event.actions.http import run_http_action
-        from opal_event.models import HttpAction
+        from opal_bus.actions.http import run_http_action
+        from opal_bus.models import HttpAction
 
         action = HttpAction(
             id="test_http",
@@ -136,8 +136,8 @@ class TestRunHttpActionStreaming:
         assert response_closed is True
 
     def test_oversized_response_streaming_truncation_and_close(self, monkeypatch):
-        from opal_event.actions.http import run_http_action
-        from opal_event.models import HttpAction
+        from opal_bus.actions.http import run_http_action
+        from opal_bus.models import HttpAction
 
         action = HttpAction(
             id="test_http",

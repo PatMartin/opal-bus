@@ -511,7 +511,7 @@ actions:
   - id: process_detection
     type: python
     enabled: true
-    module: opal_event.plugins.example
+    module: opal_bus.plugins.example
     function: handle_event
     timeout_seconds: 10
 
@@ -1379,7 +1379,7 @@ opal bus rules create --json '{
 Perform custom mathematical transformations or data enrichment:
 
 ```python
-# src/opal_event/plugins/telemetry.py
+# src/opal_bus/plugins/telemetry.py
 def process_temperature(event: dict) -> dict:
     celsius = event.get("data", {}).get("celsius", 0.0)
     fahrenheit = (celsius * 9 / 5) + 32
@@ -1392,7 +1392,7 @@ opal bus actions create --json '{
   "id": "calc_temp_action",
   "type": "python",
   "enabled": true,
-  "module": "opal_event.plugins.telemetry",
+  "module": "opal_bus.plugins.telemetry",
   "function": "process_temperature"
 }'
 ```
@@ -1471,7 +1471,7 @@ end-to-end event execution.
 ```bash
 # Run backend tests with coverage
 python -m pip install -e ".[dev]" pytest-cov
-python -m pytest --cov=opal_event --cov-branch --cov-report=term-missing --cov-report=html
+python -m pytest --cov=opal_bus --cov-branch --cov-report=term-missing --cov-report=html
 
 # Run only contract verification tests
 pytest tests/contract

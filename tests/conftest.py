@@ -1,5 +1,5 @@
 """Shared pytest fixtures: isolated YAML config per test (unique DB + ZeroMQ ports) and a ready
-FastAPI TestClient wired to the full :class:`~opal_event.service.EventService` stack."""
+FastAPI TestClient wired to the full :class:`~opal_bus.service.EventService` stack."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from opal_event.app import create_app
+from opal_bus.app import create_app
 
 warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient`")
 
@@ -97,7 +97,7 @@ def base_config(tmp_path: Path, **overrides) -> dict:
                 "id": "python_action",
                 "type": "python",
                 "enabled": True,
-                "module": "opal_event.plugins.example",
+                "module": "opal_bus.plugins.example",
                 "function": "handle_event",
                 "timeout_seconds": 2,
             },

@@ -153,7 +153,7 @@ actions:
   - id: process_detection
     type: python
     enabled: true
-    module: opal_event.plugins.example
+    module: opal_bus.plugins.example
     function: handle_event
     timeout_seconds: 10
 
@@ -226,7 +226,7 @@ Open `http://localhost:5173`. The Vite dev server proxies `/api` to `http://127.
 
 ## The complete Typer command tree
 
-Everything under `opal bus` is also available under **`opal-bus`**. This tree reflects [the actual Typer implementation](src/opal_event/cli/main.py), not a proposed future interface.
+Everything under `opal bus` is also available under **`opal-bus`**. This tree reflects [the actual Typer implementation](src/opal_bus/cli/main.py), not a proposed future interface.
 
 ~~~text
 opal
@@ -583,7 +583,7 @@ opal bus actions execute process_detection --event-json '{
 }'
 ~~~
 
-The preconfigured `process_detection` action calls `opal_event.plugins.example.handle_event`. Custom Python actions register an importable `module` and `function`, with the function receiving the event dictionary and returning JSON-serializable output. They run in a separate child interpreter; that is **process isolation, not a sandbox** for untrusted code.
+The preconfigured `process_detection` action calls `opal_bus.plugins.example.handle_event`. Custom Python actions register an importable `module` and `function`, with the function receiving the event dictionary and returning JSON-serializable output. They run in a separate child interpreter; that is **process isolation, not a sandbox** for untrusted code.
 
 ### Use case 7: Explore what happened (and why)
 
@@ -791,7 +791,7 @@ Deeper diagnostics live in the [user guide](docs/USER_GUIDE.md) and [CLI referen
 ~~~bash
 # Python tests, branch coverage, and static checks
 python -m pip install -e ".[dev]" pytest-cov
-python -m pytest --cov=opal_event --cov-branch --cov-report=term-missing --cov-report=html
+python -m pytest --cov=opal_bus --cov-branch --cov-report=term-missing --cov-report=html
 ruff check .
 ruff format --check .
 
@@ -815,7 +815,7 @@ See the [user guide's testing section](docs/USER_GUIDE.md#11-testing) for SPA co
 
 ### Event → Say smoke test
 
-`tests/integration/test_event_say_smoke.py` routes a synthetic `say.request` event through a Bus rule to the bundled `opal_event.plugins.say_request` action. The action POSTs a `GenerateRequest` to a speech endpoint and writes the returned WAV. The test traces the event ID to a `completed` execution and validates the WAV (RIFF header, positive frame count).
+`tests/integration/test_event_say_smoke.py` routes a synthetic `say.request` event through a Bus rule to the bundled `opal_bus.plugins.say_request` action. The action POSTs a `GenerateRequest` to a speech endpoint and writes the returned WAV. The test traces the event ID to a `completed` execution and validates the WAV (RIFF header, positive frame count).
 
 - **Self-contained variant** (always runs): a stub endpoint synthesizes a WAV — covers event→rule→action→receipt plumbing, with the speech engine itself faked.
 - **Live variant** (skipped unless `OPAL_SAY_URL` is set): run a real `opal-say` service with Piper or Kokoro installed, a voice + profile configured, and set `OPAL_SAY_URL`/`OPAL_SAY_VOICE`/`OPAL_SAY_ENGINE`, e.g. `OPAL_SAY_URL=http://127.0.0.1:8002 pytest tests/integration/test_event_say_smoke.py`. No ports conflict with Event's defaults (REST 8080, ZMQ 5555/5556).
@@ -836,7 +836,7 @@ opal-bus/
 ├── docs/COOKBOOK.md               standalone + suite recipes
 ├── docs/USER_GUIDE.md             extended operator guide
 ├── specs/zeromq_protocol.md       wire protocol and delivery semantics
-├── src/opal_event/
+├── src/opal_bus/
 │   ├── cli/                       Typer REST client
 │   ├── routers/                   FastAPI routes
 │   ├── zeromq_broker.py           event transport and observer

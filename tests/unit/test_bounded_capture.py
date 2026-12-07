@@ -15,12 +15,12 @@ import time
 
 import pytest
 
-import opal_event.actions.python_plugin as pp
-from opal_event.actions import IncompleteCaptureError, communicate_bounded
-from opal_event.actions.python_plugin import run_python_action
-from opal_event.actions.shell import run_shell_action
-from opal_event.models import PythonAction, ShellAction
-from opal_event.security import subprocess_environment
+import opal_bus.actions.python_plugin as pp
+from opal_bus.actions import IncompleteCaptureError, communicate_bounded
+from opal_bus.actions.python_plugin import run_python_action
+from opal_bus.actions.shell import run_shell_action
+from opal_bus.models import PythonAction, ShellAction
+from opal_bus.security import subprocess_environment
 
 
 def _shell(code: str) -> ShellAction:

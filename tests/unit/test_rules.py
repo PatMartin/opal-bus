@@ -1,5 +1,5 @@
-from opal_event.models import Condition, Rule
-from opal_event.rules import evaluate_condition, evaluate_rule, topic_matches
+from opal_bus.models import Condition, Rule
+from opal_bus.rules import evaluate_condition, evaluate_rule, topic_matches
 
 
 class TestTopicMatches:

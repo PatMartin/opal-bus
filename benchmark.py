@@ -90,7 +90,7 @@ def make_config(tmp: Path) -> Path:
                 "id": "bench_noop",
                 "type": "python",
                 "enabled": True,
-                "module": "opal_event.plugins.example",
+                "module": "opal_bus.plugins.example",
                 "function": "handle_event",
                 "timeout_seconds": 10,
             }
@@ -270,7 +270,7 @@ def main() -> int:
     base_url = f"http://127.0.0.1:{cfg['server']['port']}"
     pub_ep = cfg["zeromq"]["publishers"]
 
-    svc = subprocess.Popen([sys.executable, "-m", "opal_event", "--config", str(cfg_path), "--log-level", "error"], cwd=ROOT)
+    svc = subprocess.Popen([sys.executable, "-m", "opal_bus", "--config", str(cfg_path), "--log-level", "error"], cwd=ROOT)
     try:
         wait_ready(base_url)
         ctx = zmq.Context()
