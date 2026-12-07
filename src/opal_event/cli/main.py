@@ -51,8 +51,8 @@ for _sub, _name in (
 @bus_app.callback()
 def bus_callback(
     ctx: typer.Context,
-    api_url: str = typer.Option(None, "--api-url", help="REST API base URL [env: OPAL_EVENT_API_URL]"),
-    token: str = typer.Option(None, "--token", help="Bearer token [env: OPAL_EVENT_API_TOKEN]"),
+    api_url: str = typer.Option(None, "--api-url", help="REST API base URL [env: OPAL_BUS_API_URL]"),
+    token: str = typer.Option(None, "--token", help="Bearer token [env: OPAL_BUS_API_TOKEN]"),
     json_output: bool = typer.Option(False, "--json", help="Print raw JSON responses"),
     timeout: float = typer.Option(30.0, "--timeout", help="HTTP timeout in seconds"),
     opal_session_id: str = typer.Option(
@@ -513,7 +513,7 @@ def _manager(config_path: str | None = None):
 @service_app.command("start")
 def service_start(
     ctx: typer.Context,
-    config: str = typer.Option(None, "--config", help="YAML configuration file [env: OPAL_EVENT_CONFIG]"),
+    config: str = typer.Option(None, "--config", help="YAML configuration file [env: OPAL_BUS_CONFIG]"),
     append: bool = typer.Option(False, "--append", help="Append to the service log instead of truncating it"),
 ) -> None:
     """Start the managed server in the background (restarts one already running).
@@ -523,7 +523,7 @@ def service_start(
     is what lets `service start` cold-start a stopped service."""
     import os
 
-    config_path = config or os.environ.get("OPAL_EVENT_CONFIG", "config/opal_event.yaml")
+    config_path = config or os.environ.get("OPAL_BUS_CONFIG", "config/opal_event.yaml")
     try:
         _emit(ctx, _api(ctx, "opal_service_start", json={"append": append}).json())
         return

@@ -109,7 +109,7 @@ zeromq:
 security:
   rest_auth:
     enabled: false
-    token_env: OPAL_EVENT_API_TOKEN
+    token_env: OPAL_BUS_API_TOKEN
   http_action_allowlist:
     - host: 127.0.0.1
       ports: [9000]
@@ -222,7 +222,7 @@ npm ci
 npm run dev
 ~~~
 
-Open `http://localhost:5173`. The Vite dev server proxies `/api` to `http://127.0.0.1:8080` by default; set `OPAL_EVENT_API_URL` before starting Vite to use another backend. Build with `npm run build` (output: `spa/dist`); a production host must also route `/api` to the backend.
+Open `http://localhost:5173`. The Vite dev server proxies `/api` to `http://127.0.0.1:8080` by default; set `OPAL_BUS_API_URL` before starting Vite to use another backend. Build with `npm run build` (output: `spa/dist`); a production host must also route `/api` to the backend.
 
 ## The complete Typer command tree
 
@@ -341,9 +341,9 @@ You don't need to register topics first. Choose descriptive lower-case dotted na
 
 ~~~bash
 # Instead of typing the URL for every command:
-export OPAL_EVENT_API_URL=http://127.0.0.1:8080
+export OPAL_BUS_API_URL=http://127.0.0.1:8080
 # Only set a token if REST bearer authentication is enabled:
-# export OPAL_EVENT_API_TOKEN='your-token'
+# export OPAL_BUS_API_TOKEN='your-token'
 
 opal bus event topics
 
@@ -354,7 +354,7 @@ opal bus --api-url http://127.0.0.1:8080 --timeout 10 event topics
 opal bus --json rules list
 ~~~
 
-Supported variables: `OPAL_EVENT_API_URL`, `OPAL_EVENT_API_TOKEN`, `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, and `OPAL_CAUSATION_ID`.
+Supported variables: `OPAL_BUS_API_URL`, `OPAL_BUS_API_TOKEN`, `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, and `OPAL_CAUSATION_ID`.
 
 For rule and action create/update requests, supply a JSON body three ways:
 
@@ -753,15 +753,15 @@ Both `opal-bus-svc` and `opal bus` load `./.env` at startup (override with `--en
 
 | Variable | What it controls |
 | --- | --- |
-| `OPAL_EVENT_CONFIG` | Path to the YAML file (default `config/opal_event.yaml`) |
-| `OPAL_EVENT_HOST` / `OPAL_EVENT_PORT` | `server.host` / `server.port` |
-| `OPAL_EVENT_ZMQ_PUBLISHERS` / `OPAL_EVENT_ZMQ_SUBSCRIBERS` | `zeromq.publishers` / `zeromq.subscribers` |
-| `OPAL_EVENT_DATABASE` | `persistence.database` |
-| `OPAL_EVENT_API_TOKEN` | Bearer credential—checked by the server when REST auth is enabled, sent by the CLI as `--token` |
-| `OPAL_EVENT_API_URL` | CLI's REST base URL (default `http://127.0.0.1:8080`) |
+| `OPAL_BUS_CONFIG` | Path to the YAML file (default `config/opal_event.yaml`) |
+| `OPAL_BUS_HOST` / `OPAL_BUS_PORT` | `server.host` / `server.port` |
+| `OPAL_BUS_ZMQ_PUBLISHERS` / `OPAL_BUS_ZMQ_SUBSCRIBERS` | `zeromq.publishers` / `zeromq.subscribers` |
+| `OPAL_BUS_DATABASE` | `persistence.database` |
+| `OPAL_BUS_API_TOKEN` | Bearer credential—checked by the server when REST auth is enabled, sent by the CLI as `--token` |
+| `OPAL_BUS_API_URL` | CLI's REST base URL (default `http://127.0.0.1:8080`) |
 | `OPAL_SESSION_ID`, `OPAL_TRANSACTION_ID`, `OPAL_CAUSATION_ID` | CLI correlation headers |
 
-**Precedence:** CLI flag → real environment variable → `.env` file → YAML config → built-in defaults. The `OPAL_EVENT_*` overrides apply only to the restart-owned fields above; portable settings change via YAML hot-reload or `opal bus config setting set`.
+**Precedence:** CLI flag → real environment variable → `.env` file → YAML config → built-in defaults. The `OPAL_BUS_*` overrides apply only to the restart-owned fields above; portable settings change via YAML hot-reload or `opal bus config setting set`.
 
 - **Keep external access deliberate.** Default bindings are loopback-only. Exposing the service beyond localhost requires REST bearer authentication; secure external ZeroMQ access with CURVE and trusted client keys.
 - **Shell actions use argv, not an interpolated shell command.** The `exec` mode uses a registered executable; interpreter modes use a registered script path. Event text must not become executable code.
@@ -771,20 +771,20 @@ Both `opal-bus-svc` and `opal bus` load `./.env` at startup (override with `--en
 - **History is observability, not replay.** SQLite holds observed events according to the persistence mode and records executions separately; retention cleanup runs periodically.
 - **Reload behavior matters.** Rule/action and portable changes can take effect live. Transport bindings, CURVE settings, REST auth, and database path changes require a restart.
 
-For deployments and troubleshooting, see [the full user guide](docs/USER_GUIDE.md), [CLI reference](docs/CLI.md), and [ZeroMQ specification](specs/zeromq_protocol.md).
+For deployments and troubleshooting, see [the full user guide](docs/USER_GUIDE.md), [CLI reference](docs/CLI_REFERENCE.md), and [ZeroMQ specification](specs/zeromq_protocol.md).
 
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_EVENT_API_URL`. |
-| `ConfigError: configuration file not found` | `config/opal_event.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_EVENT_CONFIG`. |
+| `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_BUS_API_URL`. |
+| `ConfigError: configuration file not found` | `config/opal_event.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_BUS_CONFIG`. |
 | Published event never appears in `opal bus event list` | Persistence is disabled, or the event did not match a rule in `matched` mode | Check `persistence.event_mode` with `opal bus config setting list`. For direct ZeroMQ publications also check connection and subscription timing. |
 | Rule matches in `rules test` but nothing runs | Referenced action is disabled/missing, or the bounded queue dropped it | `opal bus executions list --status dropped` and `--status failed`; verify the action is enabled. |
 | HTTP action fails immediately | Destination isn't in `security.http_action_allowlist` | Add the host/port/scheme to the allowlist in your YAML; inspect the exact error with `opal bus executions get EXECUTION_ID`. |
-| `HTTP 401` on every call | `security.rest_auth.enabled: true` and no token sent | Export `OPAL_EVENT_API_TOKEN` or pass `--token`. |
+| `HTTP 401` on every call | `security.rest_auth.enabled: true` and no token sent | Export `OPAL_BUS_API_TOKEN` or pass `--token`. |
 
-Deeper diagnostics live in the [user guide](docs/USER_GUIDE.md) and [CLI reference](docs/CLI.md#16-troubleshooting).
+Deeper diagnostics live in the [user guide](docs/USER_GUIDE.md) and [CLI reference](docs/CLI_REFERENCE.md).
 
 ## Develop, test, and measure
 
@@ -832,7 +832,7 @@ opal-bus/
 ├── .env.example                   annotated dotenv template
 ├── config/opal_event.yaml         your config (gitignored—see installation step 2)
 ├── examples/                      sample JSON payloads
-├── docs/CLI.md                    detailed command reference
+├── docs/CLI_REFERENCE.md          detailed command reference
 ├── docs/COOKBOOK.md               standalone + suite recipes
 ├── docs/USER_GUIDE.md             extended operator guide
 ├── specs/zeromq_protocol.md       wire protocol and delivery semantics
@@ -851,7 +851,7 @@ opal-bus/
 
 ## Further documentation
 
-- [CLI reference](docs/CLI.md)—every command, option, and payload in detail
+- [CLI reference](docs/CLI_REFERENCE.md)—every command, option, and payload in detail
 - [Cookbook](docs/COOKBOOK.md)—standalone one-liners plus OPAL suite integration recipes
 - [User guide](docs/USER_GUIDE.md)—deployment, security, REST usage, and operations
 - [Profile migration](docs/PROFILE_MIGRATION.md)—compartments, activation, and legacy records

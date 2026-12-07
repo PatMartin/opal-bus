@@ -2,7 +2,7 @@ import os
 import sys
 import time
 
-_AUTH_SECURITY = {"rest_auth": {"enabled": True, "token_env": "OPAL_EVENT_API_TOKEN"}, "http_action_allowlist": []}
+_AUTH_SECURITY = {"rest_auth": {"enabled": True, "token_env": "OPAL_BUS_API_TOKEN"}, "http_action_allowlist": []}
 
 
 def wait_until(predicate, timeout=2.0, interval=0.05):
@@ -16,21 +16,21 @@ def wait_until(predicate, timeout=2.0, interval=0.05):
 
 class TestRestAuth:
     def test_requests_rejected_without_token_when_enabled(self, make_client, monkeypatch):
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
         with client as c:
             resp = c.get("/api/v1/rule/")
             assert resp.status_code == 401
 
     def test_requests_accepted_with_correct_token(self, make_client, monkeypatch):
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
         with client as c:
             resp = c.get("/api/v1/rule/", headers={"Authorization": "Bearer s3cret"})
             assert resp.status_code == 200
 
     def test_wrong_token_rejected(self, make_client, monkeypatch):
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
         with client as c:
             resp = c.get("/api/v1/rule/", headers={"Authorization": "Bearer wrong"})
@@ -39,7 +39,7 @@ class TestRestAuth:
     def test_openapi_document_does_not_require_auth(self, make_client, monkeypatch):
         """Kernel 0.7.0 retires the unauthenticated /health/* probes; the served contract
         document is the remaining open surface."""
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "s3cret")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "s3cret")
         client = make_client(security=_AUTH_SECURITY)
         with client as c:
             assert c.get("/openapi.json").status_code == 200
@@ -60,7 +60,7 @@ class TestHttpActionAllowlist:
                 }
             ],
             rules=[],
-            security={"rest_auth": {"enabled": False, "token_env": "OPAL_EVENT_API_TOKEN"}, "http_action_allowlist": []},
+            security={"rest_auth": {"enabled": False, "token_env": "OPAL_BUS_API_TOKEN"}, "http_action_allowlist": []},
         )
         with client as c:
             resp = c.post("/api/v1/action/bad_http/execute", json={"event": {"topic": "t", "data": {}}})
@@ -86,7 +86,7 @@ class TestHttpActionAllowlist:
             ],
             rules=[],
             security={
-                "rest_auth": {"enabled": False, "token_env": "OPAL_EVENT_API_TOKEN"},
+                "rest_auth": {"enabled": False, "token_env": "OPAL_BUS_API_TOKEN"},
                 "http_action_allowlist": [{"host": "127.0.0.1", "ports": [9000], "schemes": ["http"]}],
             },
         )

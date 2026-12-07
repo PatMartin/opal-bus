@@ -12,8 +12,8 @@ from tests.conftest import base_config, write_config
 _SECURITY = {
     "rest_auth": {
         "enabled": True,
-        "token_env": "OPAL_EVENT_API_TOKEN",
-        "execute_token_env": "OPAL_EVENT_EXECUTE_TOKEN",
+        "token_env": "OPAL_BUS_API_TOKEN",
+        "execute_token_env": "OPAL_BUS_EXECUTE_TOKEN",
     },
     "http_action_allowlist": [],
 }
@@ -23,8 +23,8 @@ _EXEC = {"Authorization": "Bearer exec-token"}
 
 @pytest.fixture
 def scoped_client(tmp_path, monkeypatch) -> TestClient:
-    monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "admin-token")
-    monkeypatch.setenv("OPAL_EVENT_EXECUTE_TOKEN", "exec-token")
+    monkeypatch.setenv("OPAL_BUS_API_TOKEN", "admin-token")
+    monkeypatch.setenv("OPAL_BUS_EXECUTE_TOKEN", "exec-token")
     path = write_config(tmp_path, base_config(tmp_path, security=_SECURITY))
     return TestClient(create_app(str(path)))
 
@@ -108,10 +108,10 @@ class TestAdminTokenUnchanged:
 class TestScopeMisconfiguration:
     def test_no_execute_env_configured_rejects_execute_token(self, tmp_path, monkeypatch) -> None:
         """Without execute_token_env configured there is only the admin credential."""
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "admin-token")
-        monkeypatch.setenv("OPAL_EVENT_EXECUTE_TOKEN", "exec-token")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "admin-token")
+        monkeypatch.setenv("OPAL_BUS_EXECUTE_TOKEN", "exec-token")
         cfg = {
-            "rest_auth": {"enabled": True, "token_env": "OPAL_EVENT_API_TOKEN"},
+            "rest_auth": {"enabled": True, "token_env": "OPAL_BUS_API_TOKEN"},
             "http_action_allowlist": [],
         }
         path = write_config(tmp_path, base_config(tmp_path, security=cfg))
@@ -120,7 +120,7 @@ class TestScopeMisconfiguration:
 
     def test_execute_env_set_but_var_missing(self, scoped_client, monkeypatch) -> None:
         """Configured execute_token_env with unset env var -> execute tokens cannot match."""
-        monkeypatch.delenv("OPAL_EVENT_EXECUTE_TOKEN", raising=False)
+        monkeypatch.delenv("OPAL_BUS_EXECUTE_TOKEN", raising=False)
         with scoped_client as c:
             assert c.get("/api/v1/action/", headers=_EXEC).status_code == 401
             assert c.get("/api/v1/action/", headers=_ADMIN).status_code == 200

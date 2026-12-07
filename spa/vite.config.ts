@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: process.env.OPAL_EVENT_API_URL || "http://127.0.0.1:8080",
+        target: process.env.OPAL_BUS_API_URL || "http://127.0.0.1:8080",
         changeOrigin: true,
       },
     },

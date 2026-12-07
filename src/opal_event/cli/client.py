@@ -52,11 +52,11 @@ OPERATIONS: dict[str, tuple[str, str]] = {
 
 
 def api_url_from_env() -> str:
-    return os.environ.get("OPAL_EVENT_API_URL", DEFAULT_API_URL)
+    return os.environ.get("OPAL_BUS_API_URL", DEFAULT_API_URL)
 
 
 def token_from_env() -> str | None:
-    return os.environ.get("OPAL_EVENT_API_TOKEN")
+    return os.environ.get("OPAL_BUS_API_TOKEN")
 
 
 class ApiCallError(Exception):

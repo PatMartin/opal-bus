@@ -15,7 +15,7 @@ from opal_event.cli.main import bus_app
 from opal_event.config import Settings, _apply_environment, dotenv_baseline
 from opal_event.dotenv import DotenvError, prepare
 
-_TRACKED = ("OPAL_DOTENV_FILE", "OPAL_NO_DOTENV", "APP_VALUE", "APP_TOKEN", "OPAL_EVENT_PORT")
+_TRACKED = ("OPAL_DOTENV_FILE", "OPAL_NO_DOTENV", "APP_VALUE", "APP_TOKEN", "OPAL_BUS_PORT")
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +162,7 @@ def test_policy_propagates_for_subprocesses(tmp_path, monkeypatch):
 def test_library_use_has_no_dotenv_side_effects(tmp_path, monkeypatch):
     """Resolving configuration without prepare() touches neither .env nor the policy."""
     monkeypatch.chdir(tmp_path)
-    assert dotenv_baseline(None)["OPAL_EVENT_PORT"] == 8080
+    assert dotenv_baseline(None)["OPAL_BUS_PORT"] == 8080
     assert "OPAL_DOTENV_FILE" not in os.environ
     assert not (tmp_path / ".env").exists()
 
@@ -170,7 +170,7 @@ def test_library_use_has_no_dotenv_side_effects(tmp_path, monkeypatch):
 def test_dotenv_overrides_config_file_values(tmp_path, monkeypatch):
     """.env -> environment -> YAML: a dotenv entry beats the config file's value."""
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("OPAL_EVENT_PORT=9090\n")
+    (tmp_path / ".env").write_text("OPAL_BUS_PORT=9090\n")
     config = tmp_path / "opal_event.yaml"
     config.write_text(yaml.safe_dump({"server": {"host": "127.0.0.1", "port": 8080}, "persistence": {"database": "events.db"}}))
     prepare()
@@ -184,9 +184,9 @@ def test_baseline_uses_config_file_values(tmp_path, monkeypatch):
     config = tmp_path / "custom.yaml"
     config.write_text(yaml.safe_dump({"server": {"host": "0.0.0.0", "port": 8085}, "persistence": {"database": "custom.db"}}))
     baseline = dotenv_baseline(config)
-    assert baseline["OPAL_EVENT_HOST"] == "0.0.0.0"
-    assert baseline["OPAL_EVENT_PORT"] == 8085
-    assert baseline["OPAL_EVENT_DATABASE"] == "custom.db"
+    assert baseline["OPAL_BUS_HOST"] == "0.0.0.0"
+    assert baseline["OPAL_BUS_PORT"] == 8085
+    assert baseline["OPAL_BUS_DATABASE"] == "custom.db"
 
 
 def test_cli_dotenv_controls(tmp_path, monkeypatch):

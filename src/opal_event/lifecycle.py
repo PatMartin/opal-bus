@@ -3,10 +3,10 @@
 "The service's server process" is the pidfile-tracked detached ``python -m opal_event``
 child: ``launch`` spawns it with output appended or truncated to ``logs/opal_event.log``
 (per ``OpalServiceStartOptions.append``) and its real pid recorded in
-``logs/opal_event.pid`` (written by the child itself via ``OPAL_EVENT_PID_FILE``). When
+``logs/opal_event.pid`` (written by the child itself via ``OPAL_BUS_PID_FILE``). When
 the tracked process *is* the serving process, start/stop report and then terminate it
 after the response is sent (``terminate_self``), and the replacement child is told via
-``OPAL_EVENT_WAIT_FOR_PID`` to wait for the parent to exit before binding.
+``OPAL_BUS_WAIT_FOR_PID`` to wait for the parent to exit before binding.
 
 Ported from opal-say's proven implementation (same kernel contract).
 """
@@ -127,19 +127,19 @@ class ServiceProcessManager:
 
     def launch(self, append: bool = False, wait_for_pids: Iterable[int] = ()) -> subprocess.Popen:
         """Spawn ``python -m opal_event`` detached, logging to the log file (truncated
-        unless ``append``). The child records its own pid (``OPAL_EVENT_PID_FILE``) and,
+        unless ``append``). The child records its own pid (``OPAL_BUS_PID_FILE``) and,
         when ``wait_for_pids`` is supplied, holds off binding until those pids exit —
         that is what lets ``service start`` restart the very process it runs in."""
         self._log_dir.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, "OPAL_EVENT_PID_FILE": str(self.pid_file.resolve())}
+        env = {**os.environ, "OPAL_BUS_PID_FILE": str(self.pid_file.resolve())}
         if self._config_path:
-            env["OPAL_EVENT_CONFIG"] = str(Path(self._config_path).resolve())
+            env["OPAL_BUS_CONFIG"] = str(Path(self._config_path).resolve())
         if self.config is not None:
-            env["OPAL_EVENT_HOST"] = self.config.settings.server.host
-            env["OPAL_EVENT_PORT"] = str(self.config.settings.server.port)
+            env["OPAL_BUS_HOST"] = self.config.settings.server.host
+            env["OPAL_BUS_PORT"] = str(self.config.settings.server.port)
         waits = list(wait_for_pids)
         if waits:
-            env["OPAL_EVENT_WAIT_FOR_PID"] = ",".join(str(p) for p in waits)
+            env["OPAL_BUS_WAIT_FOR_PID"] = ",".join(str(p) for p in waits)
         log = self.log_file.open("ab" if append else "wb")
         kwargs: dict[str, object] = (
             {"start_new_session": True}
@@ -210,7 +210,7 @@ class ServiceProcessManager:
         """Terminate this process shortly; run as a background task after the response.
 
         The tracked pidfile is removed first so a replacement child waiting on
-        ``OPAL_EVENT_WAIT_FOR_PID`` observes a clean exit ordering."""
+        ``OPAL_BUS_WAIT_FOR_PID`` observes a clean exit ordering."""
 
         def _die() -> None:
             time.sleep(delay)

@@ -345,13 +345,13 @@ with open(os.path.join(tmpdir, 'server_port.txt'), 'w') as f:
 "
 
 SERVER_PORT="$(cat "${TEST_TMPDIR}/server_port.txt")"
-export OPAL_EVENT_API_URL="http://127.0.0.1:${SERVER_PORT}"
+export OPAL_BUS_API_URL="http://127.0.0.1:${SERVER_PORT}"
 
 echo "Starting isolated test service on port ${SERVER_PORT}..."
-# --no-env-file keeps ./.env from overriding the isolated config (OPAL_EVENT_HOST/
+# --no-env-file keeps ./.env from overriding the isolated config (OPAL_BUS_HOST/
 # PORT/ZMQ_*/DATABASE would otherwise steal the service from the ephemeral ports).
-env -u OPAL_EVENT_CONFIG -u OPAL_EVENT_HOST -u OPAL_EVENT_PORT \
-    -u OPAL_EVENT_ZMQ_PUBLISHERS -u OPAL_EVENT_ZMQ_SUBSCRIBERS -u OPAL_EVENT_DATABASE \
+env -u OPAL_BUS_CONFIG -u OPAL_BUS_HOST -u OPAL_BUS_PORT \
+    -u OPAL_BUS_ZMQ_PUBLISHERS -u OPAL_BUS_ZMQ_SUBSCRIBERS -u OPAL_BUS_DATABASE \
     opal-bus-svc --no-env-file --config "$(native_path "${TEST_TMPDIR}/config.yaml")" --log-level error &
 SERVER_PID=$!
 
@@ -365,10 +365,10 @@ for _ in {1..40}; do
 done
 
 if [ "${READY}" -ne 1 ]; then
-    echo "Error: Timed out waiting for test server to respond on ${OPAL_EVENT_API_URL}." >&2
+    echo "Error: Timed out waiting for test server to respond on ${OPAL_BUS_API_URL}." >&2
     exit 1
 fi
-echo "Service ready (PID: ${SERVER_PID}, Base URL: ${OPAL_EVENT_API_URL})"
+echo "Service ready (PID: ${SERVER_PID}, Base URL: ${OPAL_BUS_API_URL})"
 echo ""
 
 # ------------------------------------------------------------------------------

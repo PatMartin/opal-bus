@@ -178,9 +178,9 @@ a ready-to-use starter; only `persistence.database` is strictly required.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPAL_EVENT_CONFIG` | `config/opal_event.yaml` | Path to the YAML configuration file |
-| `OPAL_EVENT_API_URL` | `http://127.0.0.1:8080` | Default REST API base URL used by the CLI |
-| `OPAL_EVENT_API_TOKEN` | None | Bearer token sent by the CLI when REST auth is enabled |
+| `OPAL_BUS_CONFIG` | `config/opal_event.yaml` | Path to the YAML configuration file |
+| `OPAL_BUS_API_URL` | `http://127.0.0.1:8080` | Default REST API base URL used by the CLI |
+| `OPAL_BUS_API_TOKEN` | None | Bearer token sent by the CLI when REST auth is enabled |
 | `OPAL_SESSION_ID` | None | Default session correlation ID sent by the CLI |
 | `OPAL_TRANSACTION_ID` | None | Default transaction correlation ID sent by the CLI |
 | `OPAL_CAUSATION_ID` | None | Default causation correlation ID sent by the CLI |
@@ -245,7 +245,7 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173` in your browser. Requests to `/api` are automatically proxied to the
-backend at `http://127.0.0.1:8080`. Set `OPAL_EVENT_API_URL` before starting
+backend at `http://127.0.0.1:8080`. Set `OPAL_BUS_API_URL` before starting
 Vite to point it at another backend.
 
 #### Production build
@@ -271,7 +271,7 @@ After=network.target
 Type=simple
 User=opal
 WorkingDirectory=/opt/opal-bus
-Environment=OPAL_EVENT_API_TOKEN=your-secure-token
+Environment=OPAL_BUS_API_TOKEN=your-secure-token
 ExecStart=/opt/opal-bus/.venv/bin/opal-bus-svc --config /opt/opal-bus/config/opal_event.yaml --log-level info
 Restart=on-failure
 RestartSec=3
@@ -461,7 +461,7 @@ zeromq:
 security:
   rest_auth:                          # (Requires service restart)
     enabled: false                    # Enforce HTTP Bearer token authentication
-    token_env: OPAL_EVENT_API_TOKEN   # Environment variable holding the valid token
+    token_env: OPAL_BUS_API_TOKEN     # Environment variable holding the valid token
   http_action_allowlist:              # (Hot-reloadable) Destination allowlist for HTTP actions
     - host: 127.0.0.1
       ports: [9000]
@@ -1085,8 +1085,9 @@ To secure ZeroMQ traffic on untrusted networks:
 
 ## 7. CLI reference
 
-The `opal bus` CLI provides complete management from the terminal. See [`docs/CLI.md`](./CLI.md)
-for the full parameter reference, walkthroughs, and scripting tips.
+The `opal bus` CLI provides complete management from the terminal. See the
+[CLI Reference](CLI_REFERENCE.md) for the command and option index, or the
+[Cookbook](COOKBOOK.md) for copy-paste workflows.
 
 ### 7.1 Command tree
 
@@ -1095,8 +1096,8 @@ for the full parameter reference, walkthroughs, and scripting tips.
 opal
 └── bus (alias: opal-bus)
     │   [Global Options & Flags — place after "bus", before the subcommand]
-    │   ├── --api-url <url>                     REST API base URL [env: OPAL_EVENT_API_URL]
-    │   ├── --token <token>                     Bearer token [env: OPAL_EVENT_API_TOKEN]
+    │   ├── --api-url <url>                     REST API base URL [env: OPAL_BUS_API_URL]
+    │   ├── --token <token>                     Bearer token [env: OPAL_BUS_API_TOKEN]
     │   ├── --json                              Output raw JSON (flag)
     │   ├── --timeout <seconds>                 HTTP timeout [default: 30.0]
     │   ├── --opal-session-id <id>              X-Opal-Session-Id header [env: OPAL_SESSION_ID]
@@ -1207,7 +1208,7 @@ opal
     │
     └── service                                 Manage the local opal-bus-svc process
         ├── start                               Start (or restart) the managed server
-        │   ├── [--config <path>]               YAML config file [env: OPAL_EVENT_CONFIG]
+        │   ├── [--config <path>]               YAML config file [env: OPAL_BUS_CONFIG]
         │   └── [--append]                      Append to log instead of truncating
         ├── stop                                Stop the managed server (not an error if stopped)
         ├── log                                 Tail the service log
@@ -1509,7 +1510,7 @@ The Vitest report in `spa/coverage/` measures unit tests only; Playwright does n
 contribute to it. Browser tests share a mutable backend and run with one worker.
 Start `opal-bus-svc --no-env-file --config PATH` with a disposable YAML file,
 database, and unused loopback REST and ZeroMQ ports. In `spa`, run Vite with
-`OPAL_EVENT_API_URL` set to that backend. Install Chromium with
+`OPAL_BUS_API_URL` set to that backend. Install Chromium with
 `npx playwright install chromium` and run `npm run test:e2e`. Playwright defaults
 to `http://localhost:5173`; set `PLAYWRIGHT_BASE_URL` if Vite uses a different
 address. **Never point these tests at shared data**: they clear event history and
@@ -1523,11 +1524,11 @@ rewrite the service configuration.
 
 #### 1. `Error: cannot reach Opal Bus API`
 - Verify `opal-bus-svc` is running (`systemctl status opal-bus` or check process table).
-- Verify the API URL: `echo $OPAL_EVENT_API_URL` (default: `http://127.0.0.1:8080`).
+- Verify the API URL: `echo $OPAL_BUS_API_URL` (default: `http://127.0.0.1:8080`).
 
 #### 2. `HTTP 401 Unauthorized`
 - Bearer authentication is enabled (`security.rest_auth.enabled: true`). Pass `--token` or set
-  `export OPAL_EVENT_API_TOKEN=<token>`.
+  `export OPAL_BUS_API_TOKEN=<token>`.
 
 #### 3. `HTTP 412 Precondition Failed` or `HTTP 428 Precondition Required`
 - Occurs when `If-Match` is stale or missing on a guarded catalog write, setting write, or snapshot load.
@@ -1554,7 +1555,7 @@ rewrite the service configuration.
 
 For exact operation IDs, see the [OpenAPI contract](../openapi/opal_bus_v0.7.0.yaml)
 and [shared kernel](../openapi/shared/opal_kernel.yaml). For methods, resource
-paths, and write preconditions, see the [CLI ↔ REST map](CLI.md#17-appendix-cli--rest-mapping).
+paths, and write preconditions, see the [CLI Reference REST map](CLI_REFERENCE.md#rest-mapping).
 
 | REST resource | CLI group | Web console |
 |---|---|---|

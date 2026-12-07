@@ -68,7 +68,7 @@ def make_config(tmp: Path) -> Path:
             "curve": {"enabled": False},
         },
         "security": {
-            "rest_auth": {"enabled": False, "token_env": "OPAL_EVENT_API_TOKEN"},
+            "rest_auth": {"enabled": False, "token_env": "OPAL_BUS_API_TOKEN"},
             "http_action_allowlist": [{"host": "127.0.0.1", "ports": [9000], "schemes": ["http"]}],
         },
         "execution": {

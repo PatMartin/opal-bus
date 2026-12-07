@@ -40,7 +40,7 @@ def free_port() -> int:
 def _restore_os_environ():
     """Tests that invoke the Typer CLI run its callback in-process, which load_dotenv()s
     ./.env into os.environ. Restore the environment after every test so dotenv values
-    (e.g. OPAL_EVENT_PORT) can't leak into later tests and freeze restart-only config
+    (e.g. OPAL_BUS_PORT) can't leak into later tests and freeze restart-only config
     fields via _apply_environment."""
     snapshot = os.environ.copy()
     yield
@@ -65,7 +65,7 @@ def base_config(tmp_path: Path, **overrides) -> dict:
             },
         },
         "security": {
-            "rest_auth": {"enabled": False, "token_env": "OPAL_EVENT_API_TOKEN"},
+            "rest_auth": {"enabled": False, "token_env": "OPAL_BUS_API_TOKEN"},
             "http_action_allowlist": [{"host": "127.0.0.1", "ports": [9000], "schemes": ["http"]}],
         },
         "execution": {

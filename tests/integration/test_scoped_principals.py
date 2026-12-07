@@ -18,7 +18,7 @@ THINK = "thinktoken123"
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPAL_EVENT_API_TOKEN", ADMIN)
+    monkeypatch.setenv("OPAL_BUS_API_TOKEN", ADMIN)
     monkeypatch.setenv("PRODUCER_TOKEN", PRODUCER)
     monkeypatch.setenv("THINK_TOKEN", THINK)
     cfg = base_config(
@@ -49,7 +49,7 @@ def client(tmp_path, monkeypatch):
     )
     cfg["security"]["rest_auth"] = {
         "enabled": True,
-        "token_env": "OPAL_EVENT_API_TOKEN",
+        "token_env": "OPAL_BUS_API_TOKEN",
         "execute_token_env": None,
         "principals": [
             {"name": "producer", "token_env": "PRODUCER_TOKEN", "scope": "publish", "topic_prefixes": ["vision."]},

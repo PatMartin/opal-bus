@@ -58,19 +58,19 @@ PY
 
 REST_PORT="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_event.yaml'))['server']['port'])")"
 ZMQ_PUB="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_event.yaml'))['zeromq']['publishers'])")"
-export OPAL_EVENT_API_URL="http://127.0.0.1:${REST_PORT}"
-export OPAL_EVENT_ZMQ_PUBLISHERS="${ZMQ_PUB}"
-unset OPAL_EVENT_API_TOKEN || true
+export OPAL_BUS_API_URL="http://127.0.0.1:${REST_PORT}"
+export OPAL_BUS_ZMQ_PUBLISHERS="${ZMQ_PUB}"
+unset OPAL_BUS_API_TOKEN || true
 
-# --no-env-file keeps ./.env from overriding the isolated config (OPAL_EVENT_HOST/
+# --no-env-file keeps ./.env from overriding the isolated config (OPAL_BUS_HOST/
 # PORT/ZMQ_*/DATABASE would otherwise steal the service from the ephemeral ports).
-env -u OPAL_EVENT_CONFIG -u OPAL_EVENT_HOST -u OPAL_EVENT_PORT -u OPAL_EVENT_ZMQ_SUBSCRIBERS -u OPAL_EVENT_DATABASE \
+env -u OPAL_BUS_CONFIG -u OPAL_BUS_HOST -u OPAL_BUS_PORT -u OPAL_BUS_ZMQ_SUBSCRIBERS -u OPAL_BUS_DATABASE \
   opal-bus-svc --no-env-file --config "${TMPDIR_NATIVE}/opal_event.yaml" --log-level error &
 SVC_PID=$!
 
 deadline=$((SECONDS + 30))
 # kernel 0.7.0 retires /api/v1/health/* — GET /api/v1/topic/ is the cheap readiness signal.
-until curl -fsS --max-time 2 "${OPAL_EVENT_API_URL}/api/v1/topic/" >/dev/null 2>&1; do
+until curl -fsS --max-time 2 "${OPAL_BUS_API_URL}/api/v1/topic/" >/dev/null 2>&1; do
   if ! kill -0 "${SVC_PID}" 2>/dev/null; then
     echo "opal-bus-svc exited during startup" >&2
     exit 1

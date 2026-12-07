@@ -29,7 +29,7 @@ opal bus event topics
 > **Ports assumed below:** Bus `8080`, Listen `8000`, Say `8001`, Look `8002`,
 > Think `8083` (its default `8080` collides with Event — move it with
 > `OPAL_THINK_PORT`), Device `8084`. Each CLI honors its own URL env var
-> (`OPAL_EVENT_API_URL`, `OPAL_LISTEN_API_URL`, `OPAL_SAY_API_URL`,
+> (`OPAL_BUS_API_URL`, `OPAL_LISTEN_API_URL`, `OPAL_SAY_API_URL`,
 > `OPAL_LOOK_URL`, `OPAL_THINK_API_URL`, `OPAL_DEVICE_URL`).
 
 ---
@@ -37,6 +37,7 @@ opal bus event topics
 ## Contents
 
 - [Introduction](#introduction)
+- [CLI Reference](#cli-reference)
 - [CLI Command Tree](#cli-command-tree)
 - [Recipes](#recipes)
   - [Local recipes — 20+ one-liners with nothing but opal-bus](#local-recipes--20-one-liners-with-nothing-but-opal-bus)
@@ -78,6 +79,12 @@ Three building blocks, three verbs:
 `202 Accepted` means REST applied local rule routing and persistence policy. ZeroMQ
 fan-out is best effort; the receipt does not guarantee delivery or action success.
 Use **executions** to check what actually ran.
+
+## CLI Reference
+
+Use the [OPAL Bus CLI Reference](CLI_REFERENCE.md) for the complete command
+and option index. The cookbook favors copy-paste recipes; the reference is the
+place to look up exact inputs, output modes, ETag behavior, and REST mappings.
 
 ## CLI Command Tree
 

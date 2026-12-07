@@ -7,7 +7,7 @@ earlier profile shapes map onto the current kernel v0.7.0 schema.
 
 Profiles are namespaced, version-controllable records. The current Bus and
 shared compartments have no settings. To tune the service, use
-[`opal bus config setting`](CLI.md#11-config-setting-portable-service-settings);
+[`opal bus config setting`](CLI_REFERENCE.md#portable-settings);
 to move portable configuration, use a configuration snapshot. A profile
 record can carry these compartments:
 

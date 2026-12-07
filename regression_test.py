@@ -11,9 +11,9 @@ Usage:
     python regression_test.py
 
 Environment (all optional):
-    OPAL_EVENT_API_URL          default http://127.0.0.1:8080
-    OPAL_EVENT_API_TOKEN        bearer token (only needed if rest_auth is enabled)
-    OPAL_EVENT_ZMQ_PUBLISHERS   default tcp://127.0.0.1:5555
+    OPAL_BUS_API_URL          default http://127.0.0.1:8080
+    OPAL_BUS_API_TOKEN        bearer token (only needed if rest_auth is enabled)
+    OPAL_BUS_ZMQ_PUBLISHERS   default tcp://127.0.0.1:5555
 
 Every network operation is capped at 30 seconds; a timeout is a FAIL. Each test also has
 a 30-second overall budget (polling loops bail out early). Results are printed as
@@ -42,9 +42,9 @@ try:
 except ImportError:
     sys.exit("regression_test.py requires httpx (run it with the project venv python)")
 
-API = os.environ.get("OPAL_EVENT_API_URL", "http://127.0.0.1:8080").rstrip("/")
-ZMQ_PUB_ADDR = os.environ.get("OPAL_EVENT_ZMQ_PUBLISHERS", "tcp://127.0.0.1:5555")
-TOKEN = os.environ.get("OPAL_EVENT_API_TOKEN")
+API = os.environ.get("OPAL_BUS_API_URL", "http://127.0.0.1:8080").rstrip("/")
+ZMQ_PUB_ADDR = os.environ.get("OPAL_BUS_ZMQ_PUBLISHERS", "tcp://127.0.0.1:5555")
+TOKEN = os.environ.get("OPAL_BUS_API_TOKEN")
 
 REQ_TIMEOUT = 30.0  # hard cap per HTTP request / socket op
 TEST_BUDGET = 30.0  # hard cap per test, including poll loops
@@ -501,7 +501,7 @@ def _zmq_send(frames: list[bytes]) -> None:
     parts = urlparse(ZMQ_PUB_ADDR)
     check(
         parts.scheme == "tcp" and parts.hostname and parts.port,
-        f"cannot parse OPAL_EVENT_ZMQ_PUBLISHERS={ZMQ_PUB_ADDR!r} (expected tcp://host:port)",
+        f"cannot parse OPAL_BUS_ZMQ_PUBLISHERS={ZMQ_PUB_ADDR!r} (expected tcp://host:port)",
     )
     # quick reachability probe so a dead endpoint fails fast, not after the poll budget
     try:

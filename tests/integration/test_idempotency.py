@@ -234,14 +234,14 @@ class TestRuleRedelivery:
 class TestCallerScoping:
     @pytest.fixture
     def auth_client(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OPAL_EVENT_API_TOKEN", "admin-secret")
-        monkeypatch.setenv("OPAL_EVENT_EXECUTE_TOKEN", "exec-secret")
+        monkeypatch.setenv("OPAL_BUS_API_TOKEN", "admin-secret")
+        monkeypatch.setenv("OPAL_BUS_EXECUTE_TOKEN", "exec-secret")
         count_file = tmp_path / "count.txt"
         cfg = base_config(tmp_path, actions=[_count_action(count_file)], rules=[])
         cfg["security"]["rest_auth"] = {
             "enabled": True,
-            "token_env": "OPAL_EVENT_API_TOKEN",
-            "execute_token_env": "OPAL_EVENT_EXECUTE_TOKEN",
+            "token_env": "OPAL_BUS_API_TOKEN",
+            "execute_token_env": "OPAL_BUS_EXECUTE_TOKEN",
         }
         app = create_app(str(write_config(tmp_path, cfg)))
         with TestClient(app) as c:
