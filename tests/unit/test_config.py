@@ -73,6 +73,53 @@ class TestConfigStore:
         assert calls[0][1].execution.max_workers == 3
 
 
+class TestEnvironmentOverlay:
+    """env/.env overlays are validated like stored values and never leak back
+    into the persisted YAML (stored vs effective separation)."""
+
+    def test_env_override_applies_to_effective_settings(self, config_file, monkeypatch):
+        monkeypatch.setenv("OPAL_BUS_PORT", "19090")
+        store = ConfigStore(config_file)
+        assert store.settings.server.port == 19090
+
+    def test_env_override_not_persisted_by_update(self, config_file, monkeypatch):
+        original = yaml.safe_load(config_file.read_text(encoding="utf-8"))["server"]
+        monkeypatch.setenv("OPAL_BUS_PORT", "19091")
+        monkeypatch.setenv("OPAL_BUS_HOST", "0.0.0.0")
+        store = ConfigStore(config_file)
+        assert store.settings.server.port == 19091
+        store.update(lambda raw: {**raw, "execution": {**raw["execution"], "max_workers": 6}})
+        # The stored document must keep the file's own values, not the overlay.
+        stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+        assert stored["server"]["port"] == original["port"]
+        assert stored["server"]["host"] == original["host"]
+        # A fresh store without env sees the stored values.
+        monkeypatch.delenv("OPAL_BUS_PORT")
+        monkeypatch.delenv("OPAL_BUS_HOST")
+        store2 = ConfigStore(config_file)
+        assert store2.settings.server.port == original["port"]
+
+    def test_env_override_rejects_out_of_range(self, config_file, monkeypatch):
+        from pydantic import ValidationError
+
+        monkeypatch.setenv("OPAL_BUS_PORT", "70000")
+        with pytest.raises(ValidationError):
+            ConfigStore(config_file)
+
+    def test_env_override_rejects_non_integer(self, config_file, monkeypatch):
+        from opal_bus.config import ConfigError
+
+        monkeypatch.setenv("OPAL_BUS_PORT", "not-a-port")
+        with pytest.raises(ConfigError):
+            ConfigStore(config_file)
+
+    def test_env_overlay_does_not_corrupt_stored_raw(self, config_file, monkeypatch):
+        monkeypatch.setenv("OPAL_BUS_DATABASE", "env.db")
+        store = ConfigStore(config_file)
+        assert store.settings.persistence.database == "env.db"
+        assert store.raw_at_load["persistence"]["database"] != "env.db"
+
+
 class TestPendingRestart:
     @staticmethod
     def _rewrite(path, mutate):

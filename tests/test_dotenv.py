@@ -174,7 +174,7 @@ def test_dotenv_overrides_config_file_values(tmp_path, monkeypatch):
     config = tmp_path / "opal_event.yaml"
     config.write_text(yaml.safe_dump({"server": {"host": "127.0.0.1", "port": 8080}, "persistence": {"database": "events.db"}}))
     prepare()
-    settings = _apply_environment(Settings.model_validate(yaml.safe_load(config.read_text())))
+    settings = Settings.model_validate(_apply_environment(yaml.safe_load(config.read_text())))
     assert settings.server.port == 9090
 
 

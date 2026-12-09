@@ -49,19 +49,37 @@ def _get_path(data: dict, path: tuple[str, ...]):
     return current
 
 
-def _apply_environment(settings: Settings) -> Settings:
-    """Process-level env/.env overrides for restart-owned config fields."""
-    if "OPAL_BUS_HOST" in os.environ:
-        settings.server.host = os.environ["OPAL_BUS_HOST"]
-    if "OPAL_BUS_PORT" in os.environ:
-        settings.server.port = int(os.environ["OPAL_BUS_PORT"])
-    if "OPAL_BUS_ZMQ_PUBLISHERS" in os.environ:
-        settings.zeromq.publishers = os.environ["OPAL_BUS_ZMQ_PUBLISHERS"]
-    if "OPAL_BUS_ZMQ_SUBSCRIBERS" in os.environ:
-        settings.zeromq.subscribers = os.environ["OPAL_BUS_ZMQ_SUBSCRIBERS"]
-    if "OPAL_BUS_DATABASE" in os.environ:
-        settings.persistence.database = os.environ["OPAL_BUS_DATABASE"]
-    return settings
+# Environment bindings: process-level env/.env overlays for restart-owned config fields.
+# Each maps an env var to a (section, field) path in the raw YAML document. Overlays are
+# applied to the *document* and schema-validated like stored values — and, because only
+# the stored document is persisted, a deployment override can never leak into the file.
+_ENV_BINDINGS: tuple[tuple[str, tuple[str, str], type], ...] = (
+    ("OPAL_BUS_HOST", ("server", "host"), str),
+    ("OPAL_BUS_PORT", ("server", "port"), int),
+    ("OPAL_BUS_ZMQ_PUBLISHERS", ("zeromq", "publishers"), str),
+    ("OPAL_BUS_ZMQ_SUBSCRIBERS", ("zeromq", "subscribers"), str),
+    ("OPAL_BUS_DATABASE", ("persistence", "database"), str),
+)
+
+
+def _apply_environment(raw: dict) -> dict:
+    """Copy of the stored document with env/.env overlays applied. Used to build the
+    *effective* configuration; the stored document itself stays env-free."""
+    out = copy.deepcopy(raw)
+    for var, (section, field), cast in _ENV_BINDINGS:
+        value = os.environ.get(var)
+        if value is None:
+            continue
+        try:
+            value = cast(value)
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"invalid value for {var}: {value!r}") from exc
+        sect = out.get(section)
+        if not isinstance(sect, dict):
+            sect = {}
+            out[section] = sect
+        sect[field] = value
+    return out
 
 
 def dotenv_baseline(path: str | Path | None) -> dict[str, object]:
@@ -126,7 +144,7 @@ class ConfigStore:
             raise ConfigError(f"configuration file not found: {self.path}")
         text = self.path.read_text(encoding="utf-8")
         raw = yaml.safe_load(text) or {}
-        settings = _apply_environment(Settings.model_validate(raw))
+        settings = Settings.model_validate(_apply_environment(raw))
         self._settings = settings
         self._raw_at_load = raw
         self._revision = _revision_of(text)
@@ -191,7 +209,7 @@ class ConfigStore:
                     self._reload_failed = False  # file reverted to the active config
                     return False
                 raw = yaml.safe_load(text) or {}
-                new_settings = _apply_environment(Settings.model_validate(raw))
+                new_settings = Settings.model_validate(_apply_environment(raw))
             except Exception:
                 logger.exception("rejected invalid configuration reload from %s; keeping last-good config", self.path)
                 self._reload_failed = True
@@ -234,14 +252,17 @@ class ConfigStore:
                 raise ConcurrentUpdateError(self._revision)
             new_raw = mutate(dict(self._raw_at_load))
             try:
-                new_settings = _apply_environment(Settings.model_validate(new_raw))
+                # Stored document validated env-free (deployment overlays never persist);
+                # the effective settings get the validated env overlay on top.
+                stored_dump = Settings.model_validate(new_raw).model_dump(mode="json")
+                new_settings = Settings.model_validate(_apply_environment(stored_dump))
             except Exception:
                 self._reload_failed = True
                 raise
-            new_revision = self._write_atomic(new_settings.model_dump(mode="json"))
+            new_revision = self._write_atomic(stored_dump)
             old_settings = self._settings
             self._settings = new_settings
-            self._raw_at_load = new_settings.model_dump(mode="json")
+            self._raw_at_load = stored_dump
             self._revision = new_revision
             self._reload_failed = False
             self._pending_restart = _restart_only_snapshot(new_settings) != self._restart_baseline

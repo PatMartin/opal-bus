@@ -179,11 +179,20 @@ a ready-to-use starter; only `persistence.database` is strictly required.
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPAL_BUS_CONFIG` | `config/opal_event.yaml` | Path to the YAML configuration file |
+| `OPAL_BUS_HOST` | `127.0.0.1` | `server.host` (restart-only) |
+| `OPAL_BUS_PORT` | `8080` | `server.port` (restart-only) |
+| `OPAL_BUS_ZMQ_PUBLISHERS` | `tcp://127.0.0.1:5555` | `zeromq.publishers` (restart-only) |
+| `OPAL_BUS_ZMQ_SUBSCRIBERS` | `tcp://127.0.0.1:5556` | `zeromq.subscribers` (restart-only) |
+| `OPAL_BUS_DATABASE` | `var/opal_event.db` | `persistence.database` (restart-only) |
 | `OPAL_BUS_API_URL` | `http://127.0.0.1:8080` | Default REST API base URL used by the CLI |
 | `OPAL_BUS_API_TOKEN` | None | Bearer token sent by the CLI when REST auth is enabled |
 | `OPAL_SESSION_ID` | None | Default session correlation ID sent by the CLI |
 | `OPAL_TRANSACTION_ID` | None | Default transaction correlation ID sent by the CLI |
 | `OPAL_CAUSATION_ID` | None | Default causation correlation ID sent by the CLI |
+
+Precedence: CLI flag → OS environment → `.env` → YAML → defaults. Environment and `.env`
+overrides apply to the *effective* (running) configuration only; they are validated like
+stored values and are never written back to the YAML file.
 
 ### 2.5 First start
 

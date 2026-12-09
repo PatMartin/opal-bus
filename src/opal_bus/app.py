@@ -115,6 +115,7 @@ def create_app(config_path: str) -> FastAPI:
         version="0.7.0",
         lifespan=lifespan,
     )
+    app.state.config = config
     app.add_middleware(OpalContextMiddleware)
     app.add_exception_handler(ValidationProblem, _validation_problem_handler)
     app.add_exception_handler(ProblemError, problem_exception_handler)

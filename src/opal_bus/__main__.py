@@ -39,10 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         wait_for_pids([p for p in wait_pids.split(",") if p.strip()])
 
     app = create_app(config_path)
-
-    from opal_bus.config import ConfigStore
-
-    cfg = ConfigStore(config_path)
+    cfg = app.state.config
 
     # Record the real server pid for `service stop` — the spawning CLI's Popen pid can
     # differ (venv python.exe is a shim that re-execs the interpreter). The managed

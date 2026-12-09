@@ -763,6 +763,8 @@ Both `opal-bus-svc` and `opal bus` load `./.env` at startup (override with `--en
 
 **Precedence:** CLI flag → real environment variable → `.env` file → YAML config → built-in defaults. The `OPAL_BUS_*` overrides apply only to the restart-owned fields above; portable settings change via YAML hot-reload or `opal bus config setting set`.
 
+Environment and `.env` overrides affect only the *effective* (running) configuration — they are schema-validated like stored values but are **never written back** to the YAML file, so a deployment override can't leak into the portable configuration. Overridden values are also covered by the non-loopback safety check (`server.host` non-loopback ⇒ `security.rest_auth.enabled` required).
+
 - **Keep external access deliberate.** Default bindings are loopback-only. Exposing the service beyond localhost requires REST bearer authentication; secure external ZeroMQ access with CURVE and trusted client keys.
 - **Shell actions use argv, not an interpolated shell command.** The `exec` mode uses a registered executable; interpreter modes use a registered script path. Event text must not become executable code.
 - **HTTP actions use destination allowlists.** A URL must pass scheme/host/port and address checks. An arbitrary event cannot select an arbitrary internet destination.
