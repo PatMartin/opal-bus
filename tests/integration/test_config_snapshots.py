@@ -87,7 +87,7 @@ class TestConfigLoad:
         assert _load(app_client, snapshot=bad2, etag=etag).status_code == 422
         assert app_client.get("/api/v1/rule/keep").status_code == 200
 
-    def test_legacy_opal_event_snapshot_rejected_without_mutation(self, app_client):
+    def test_legacy_module_snapshot_rejected_without_mutation(self, app_client):
         """A v0.1.0-era snapshot carries module 'opal-event': it must fail wrong_module
         (422) and leave the live configuration untouched — clean cutover, no module alias."""
         etag = app_client.get("/api/v1/rule/").headers["etag"]

@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
         prepare(env_file=args.env_file, no_env_file=args.no_env_file, baseline=dotenv_baseline(args.config))
     except DotenvError as exc:
         parser.error(str(exc))
-    config_path = args.config or os.environ.get("OPAL_BUS_CONFIG", "config/opal_event.yaml")
+    config_path = args.config or os.environ.get("OPAL_BUS_CONFIG", "config/opal_bus.yaml")
 
     logging.basicConfig(level=args.log_level.upper())
 
@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     # lifecycle spawner overrides the location via OPAL_BUS_PID_FILE.
     from pathlib import Path
 
-    pid_file = Path(os.environ.get("OPAL_BUS_PID_FILE") or Path("logs") / "opal_event.pid")
+    pid_file = Path(os.environ.get("OPAL_BUS_PID_FILE") or Path("logs") / "opal_bus.pid")
     pid_file.parent.mkdir(parents=True, exist_ok=True)
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
     try:

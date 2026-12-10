@@ -14,7 +14,7 @@ context-propagation only -- never an authentication or authorization mechanism.
 Malformed values are rejected with the nested ``OpalError`` 422 shape (not the flat ``Problem``
 shape used for business-logic errors, and not the ``HTTPValidationError`` shape used for body
 validation) since this is a distinct, upstream-of-routing failure category introduced by the suite
-standard. See opal_event.yaml's ``OpalError``/``OpalError422`` schemas and the ``x-opal-context-standard``
+standard. See opal_bus.yaml's ``OpalError``/``OpalError422`` schemas and the ``x-opal-context-standard``
 extension block for the normative description this module implements.
 """
 

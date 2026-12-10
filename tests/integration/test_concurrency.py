@@ -1,4 +1,4 @@
-"""Strong-ETag optimistic concurrency (opal_event.1.2.0.yaml): rules/actions PATCH+DELETE and
+"""Strong-ETag optimistic concurrency (the 1.2.0 contract): rules/actions PATCH+DELETE and
 settings PATCH require a matching ``If-Match``, returning 428 when omitted and 412 when stale."""
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 """Managed server-process lifecycle for ``/api/v1/service/*`` and the CLI ``service`` group.
 
 "The service's server process" is the pidfile-tracked detached ``python -m opal_bus``
-child: ``launch`` spawns it with output appended or truncated to ``logs/opal_event.log``
+child: ``launch`` spawns it with output appended or truncated to ``logs/opal_bus.log``
 (per ``OpalServiceStartOptions.append``) and its real pid recorded in
-``logs/opal_event.pid`` (written by the child itself via ``OPAL_BUS_PID_FILE``). When
+``logs/opal_bus.pid`` (written by the child itself via ``OPAL_BUS_PID_FILE``). When
 the tracked process *is* the serving process, start/stop report and then terminate it
 after the response is sent (``terminate_self``), and the replacement child is told via
 ``OPAL_BUS_WAIT_FOR_PID`` to wait for the parent to exit before binding.
@@ -26,8 +26,8 @@ from pathlib import Path
 from opal_bus.config import ConfigStore
 from opal_bus.errors import OperationFailedError
 
-LOG_NAME = "opal_event.log"
-PID_NAME = "opal_event.pid"
+LOG_NAME = "opal_bus.log"
+PID_NAME = "opal_bus.pid"
 
 SELF_TERMINATE_DELAY = 0.4  # seconds for the 200 response to flush before self-termination
 EARLY_DEATH_WINDOW = 1.0  # spawn failures (e.g. port conflict) surface within this window

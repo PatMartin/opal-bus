@@ -7,7 +7,7 @@ from tests.conftest import base_config, free_port
 
 @pytest.fixture
 def config_file(tmp_path):
-    path = tmp_path / "opal_event.yaml"
+    path = tmp_path / "opal_bus.yaml"
     path.write_text(yaml.safe_dump(base_config(tmp_path), sort_keys=False), encoding="utf-8")
     return path
 

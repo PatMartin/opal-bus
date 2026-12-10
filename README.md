@@ -33,7 +33,7 @@ OPAL Bus is deliberately practical:
 
 Two things worth knowing today:
 
-- **No configuration file ships in this repository.** `config/opal_event.yaml` is gitignored and required at startup—[installation step 2](#2-create-your-configuration-file) provides a ready-to-use starter.
+- **No configuration file ships in this repository.** `config/opal_bus.yaml` is gitignored and required at startup—[installation step 2](#2-create-your-configuration-file) provides a ready-to-use starter.
 
 **Contents:** [Installation](#installation) · [Command tree](#the-complete-typer-command-tree) · [CLI guide](#cli-guide-from-first-event-to-useful-automations) · [How it works](#how-it-works-under-the-hood) · [Configuration](#configuration-safety-and-operations) · [Troubleshooting](#troubleshooting) · [Develop & test](#develop-test-and-measure) · [Documentation](#further-documentation) · [Contributing & license](#contributing-and-license)
 
@@ -87,7 +87,7 @@ The Python package and the OpenAPI contract are both at **0.7.0** (`pyproject.to
 
 ### 2. Create your configuration file
 
-The service refuses to start without a YAML config, and none ships in the repo—`config/opal_event.yaml` is deliberately gitignored so your local settings stay yours. Save this starter as `config/opal_event.yaml`:
+The service refuses to start without a YAML config, and none ships in the repo—`config/opal_bus.yaml` is deliberately gitignored so your local settings stay yours. Save this starter as `config/opal_bus.yaml`:
 
 ~~~yaml
 version: 1
@@ -124,7 +124,7 @@ execution:
   max_output_bytes: 65536
 
 persistence:
-  database: var/opal_event.db        # the only strictly required field
+  database: var/opal_bus.db        # the only strictly required field
   event_mode: all
   retention_days: 7
   execution_history_enabled: true
@@ -175,7 +175,7 @@ Only `persistence.database` is strictly required—everything else falls back to
 ### 3. Start the service
 
 ~~~bash
-opal-bus-svc --config config/opal_event.yaml --log-level info
+opal-bus-svc --config config/opal_bus.yaml --log-level info
 ~~~
 
 Keep that terminal open. In a **second terminal**, activate the virtual environment from the repository directory and check that it answers:
@@ -197,7 +197,7 @@ Default local endpoints:
 
 Those ZeroMQ addresses are **not HTTP URLs**. You can change them in your [configuration](#2-create-your-configuration-file).
 
-You can manage the service from the CLI: `opal bus service start` (works cold or as a restart), `opal bus service stop`, `opal bus service log`, and `opal bus log --follow`. It tracks the process via `logs/opal_event.pid` and writes `logs/opal_event.log`.
+You can manage the service from the CLI: `opal bus service start` (works cold or as a restart), `opal bus service stop`, `opal bus service log`, and `opal bus log --follow`. It tracks the process via `logs/opal_bus.pid` and writes `logs/opal_bus.log`.
 
 ### 4. Publish your first event
 
@@ -741,7 +741,7 @@ execution:
   overflow: drop_and_log
   retry_enabled: false
 persistence:
-  database: var/opal_event.db
+  database: var/opal_bus.db
   event_mode: all
   retention_days: 7
   execution_history_enabled: true
@@ -753,7 +753,7 @@ Both `opal-bus-svc` and `opal bus` load `./.env` at startup (override with `--en
 
 | Variable | What it controls |
 | --- | --- |
-| `OPAL_BUS_CONFIG` | Path to the YAML file (default `config/opal_event.yaml`) |
+| `OPAL_BUS_CONFIG` | Path to the YAML file (default `config/opal_bus.yaml`) |
 | `OPAL_BUS_HOST` / `OPAL_BUS_PORT` | `server.host` / `server.port` |
 | `OPAL_BUS_ZMQ_PUBLISHERS` / `OPAL_BUS_ZMQ_SUBSCRIBERS` | `zeromq.publishers` / `zeromq.subscribers` |
 | `OPAL_BUS_DATABASE` | `persistence.database` |
@@ -779,8 +779,8 @@ For deployments and troubleshooting, see [the full user guide](docs/USER_GUIDE.m
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_event.yaml` in the foreground). Check `--api-url` / `OPAL_BUS_API_URL`. |
-| `ConfigError: configuration file not found` | `config/opal_event.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_BUS_CONFIG`. |
+| `Error: cannot reach Opal Bus API` (exit 2) | The service isn't running, or the CLI points at the wrong URL | Start it: `opal bus service start` (or `opal-bus-svc --config config/opal_bus.yaml` in the foreground). Check `--api-url` / `OPAL_BUS_API_URL`. |
+| `ConfigError: configuration file not found` | `config/opal_bus.yaml` doesn't exist | Create it per [installation step 2](#2-create-your-configuration-file), or pass `--config PATH` / set `OPAL_BUS_CONFIG`. |
 | Published event never appears in `opal bus event list` | Persistence is disabled, or the event did not match a rule in `matched` mode | Check `persistence.event_mode` with `opal bus config setting list`. For direct ZeroMQ publications also check connection and subscription timing. |
 | Rule matches in `rules test` but nothing runs | Referenced action is disabled/missing, or the bounded queue dropped it | `opal bus executions list --status dropped` and `--status failed`; verify the action is enabled. |
 | HTTP action fails immediately | Destination isn't in `security.http_action_allowlist` | Add the host/port/scheme to the allowlist in your YAML; inspect the exact error with `opal bus executions get EXECUTION_ID`. |
@@ -832,7 +832,7 @@ opal-bus/
 ├── pyproject.toml                 package + CLI entry points
 ├── openapi/opal_bus_v0.7.0.yaml  OpenAPI contract (+ shared/opal_kernel.yaml)
 ├── .env.example                   annotated dotenv template
-├── config/opal_event.yaml         your config (gitignored—see installation step 2)
+├── config/opal_bus.yaml         your config (gitignored—see installation step 2)
 ├── examples/                      sample JSON payloads
 ├── docs/CLI_REFERENCE.md          detailed command reference
 ├── docs/COOKBOOK.md               standalone + suite recipes

@@ -408,7 +408,7 @@ class OpalErrorBody(Strict):
 
 class OpalError(Strict):
     """Suite-standard error envelope used for precondition (412/428) and OPAL-context header
-    validation (422) failures introduced in opal_event.1.2.0.yaml. Unlike :class:`Problem`, the
+    validation (422) failures introduced in the 1.2.0 contract. Unlike :class:`Problem`, the
     error payload is nested under an ``error`` key and always carries the request/transaction IDs."""
 
     error: OpalErrorBody

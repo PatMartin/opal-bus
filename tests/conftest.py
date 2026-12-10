@@ -77,7 +77,7 @@ def base_config(tmp_path: Path, **overrides) -> dict:
             "max_output_bytes": 65536,
         },
         "persistence": {
-            "database": str(tmp_path / "opal_event_test.db"),
+            "database": str(tmp_path / "opal_bus_test.db"),
             "event_mode": "all",
             "retention_days": 7,
             "execution_history_enabled": True,
@@ -117,7 +117,7 @@ def base_config(tmp_path: Path, **overrides) -> dict:
 
 
 def write_config(tmp_path: Path, cfg: dict) -> Path:
-    path = tmp_path / "opal_event.yaml"
+    path = tmp_path / "opal_bus.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     return path
 

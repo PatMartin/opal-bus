@@ -52,12 +52,12 @@ sys.path.insert(0, "")
 from tests.conftest import base_config  # noqa: E402
 
 tmp = pathlib.Path(sys.argv[1])
-path = tmp / "opal_event.yaml"
+path = tmp / "opal_bus.yaml"
 path.write_text(yaml.safe_dump(base_config(tmp), sort_keys=False), encoding="utf-8")
 PY
 
-REST_PORT="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_event.yaml'))['server']['port'])")"
-ZMQ_PUB="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_event.yaml'))['zeromq']['publishers'])")"
+REST_PORT="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_bus.yaml'))['server']['port'])")"
+ZMQ_PUB="$("$PYTHON" -c "import yaml,sys; print(yaml.safe_load(open(r'${TMPDIR_NATIVE}/opal_bus.yaml'))['zeromq']['publishers'])")"
 export OPAL_BUS_API_URL="http://127.0.0.1:${REST_PORT}"
 export OPAL_BUS_ZMQ_PUBLISHERS="${ZMQ_PUB}"
 unset OPAL_BUS_API_TOKEN || true
@@ -65,7 +65,7 @@ unset OPAL_BUS_API_TOKEN || true
 # --no-env-file keeps ./.env from overriding the isolated config (OPAL_BUS_HOST/
 # PORT/ZMQ_*/DATABASE would otherwise steal the service from the ephemeral ports).
 env -u OPAL_BUS_CONFIG -u OPAL_BUS_HOST -u OPAL_BUS_PORT -u OPAL_BUS_ZMQ_SUBSCRIBERS -u OPAL_BUS_DATABASE \
-  opal-bus-svc --no-env-file --config "${TMPDIR_NATIVE}/opal_event.yaml" --log-level error &
+  opal-bus-svc --no-env-file --config "${TMPDIR_NATIVE}/opal_bus.yaml" --log-level error &
 SVC_PID=$!
 
 deadline=$((SECONDS + 30))

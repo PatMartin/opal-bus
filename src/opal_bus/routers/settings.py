@@ -3,7 +3,7 @@ subset, max_event_bytes). v0.1.0: the collection is a flat ``OpalSettingsMap`` (
 the collection PATCH is retired); individual overrides use GET/PUT/DELETE ``/setting/{key}``
 with the kernel ``SettingRead`` record (effective/configured/default + provenance). Network
 bindings, CURVE keys, bearer tokens, database path, and rules/actions are intentionally
-excluded -- see ``opal_event.yaml`` for the portable boundary."""
+excluded -- see ``opal_bus.yaml`` for the portable boundary."""
 
 from __future__ import annotations
 

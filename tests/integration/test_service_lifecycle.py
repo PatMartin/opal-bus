@@ -41,6 +41,6 @@ def test_manager_pidfile_and_tail(tmp_path):
 def test_service_log_returns_lines(app_client, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path("logs").mkdir()
-    Path("logs/opal_event.log").write_text("a\nb\nc\n", encoding="utf-8")
+    Path("logs/opal_bus.log").write_text("a\nb\nc\n", encoding="utf-8")
     resp = app_client.get("/api/v1/service/log?lines=2")
     assert resp.status_code == 200 and resp.json()["lines"] == ["b", "c"]

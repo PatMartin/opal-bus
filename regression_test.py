@@ -616,7 +616,7 @@ def main() -> int:
         CLIENT.get("/api/v1/topic/", timeout=10)
     except httpx.HTTPError as exc:
         print(f"FAIL connectivity -- cannot reach {API}: {exc}")
-        print("start the service first: opal-bus-svc --config config/opal_event.yaml")
+        print("start the service first: opal-bus-svc --config config/opal_bus.yaml")
         CLIENT.close()
         return 1
 

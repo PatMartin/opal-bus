@@ -86,7 +86,7 @@ class TestProfilePatchCompartments:
         # stored foreign contents are untouched
         assert app_client.get("/api/v1/profile/1").json()["modules"]["opal-say"] == {"speed": 1.1, "voice_id": "v"}
 
-    def test_legacy_opal_event_compartment_is_foreign(self, app_client, etag):
+    def test_legacy_compartment_is_foreign(self, app_client, etag):
         """v0.1.0-era profiles carrying ``modules.opal-event`` keep it verbatim as an
         unrecognized namespace; patching it is a foreign-compartment edit (422)."""
         resp = _create(app_client, {"name": "p", "modules": {"opal-event": {"x": 1}}}, etag)

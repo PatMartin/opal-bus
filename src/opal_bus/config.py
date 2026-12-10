@@ -3,7 +3,7 @@
 The on-disk YAML file is the single authoritative source for :class:`~opal_bus.models.Settings`
 (server/zeromq/security/execution/persistence/actions/rules). Network bindings, REST auth, CURVE
 credentials, and the SQLite path require a process restart to take effect; rules/actions/execution/
-persistence (portable) fields apply live. See zeromq_protocol.md and opal_event.yaml for the exact
+persistence (portable) fields apply live. See zeromq_protocol.md and opal_bus.yaml for the exact
 reload semantics this module implements.
 """
 
@@ -83,14 +83,14 @@ def _apply_environment(raw: dict) -> dict:
 
 
 def dotenv_baseline(path: str | Path | None) -> dict[str, object]:
-    config_path = Path(path or "config/opal_event.yaml")
+    config_path = Path(path or "config/opal_bus.yaml")
     values: dict[str, object] = {
         "OPAL_BUS_CONFIG": str(config_path),
         "OPAL_BUS_HOST": "127.0.0.1",
         "OPAL_BUS_PORT": 8080,
         "OPAL_BUS_ZMQ_PUBLISHERS": "tcp://127.0.0.1:5555",
         "OPAL_BUS_ZMQ_SUBSCRIBERS": "tcp://127.0.0.1:5556",
-        "OPAL_BUS_DATABASE": "var/opal_event.db",
+        "OPAL_BUS_DATABASE": "var/opal_bus.db",
         "OPAL_BUS_API_TOKEN": "<set-a-token>",
     }
     try:
@@ -228,7 +228,7 @@ class ConfigStore:
 
     def _write_atomic(self, raw: dict) -> str:
         text = yaml.safe_dump(raw, sort_keys=False)
-        fd, tmp_path = tempfile.mkstemp(prefix=".opal_event_config_", dir=str(self.path.parent))
+        fd, tmp_path = tempfile.mkstemp(prefix=".opal_bus_config_", dir=str(self.path.parent))
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(text)

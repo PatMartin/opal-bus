@@ -1,6 +1,6 @@
 # OPAL Bus User Guide
 
-`opal_event` is the local event bus, lightweight rule engine, and bounded action-execution service
+`opal_bus` is the local event bus, lightweight rule engine, and bounded action-execution service
 for Raspberry Pi 5, Linux, and Windows in the OPAL stack. It ingests events from external producers
 (such as `opal_listener` wakeword/intent detections or vision system alerts), evaluates topic patterns
 and boolean conditions against configured rules, and dispatches actions (shell commands, outbound HTTP
@@ -20,7 +20,7 @@ When a message like this arrives on the event bus:
 }
 ```
 
-`opal_event` matches it against rules, renders templated action parameters (e.g. `{{data.camera}}`),
+`opal_bus` matches it against rules, renders templated action parameters (e.g. `{{data.camera}}`),
 and executes the associated actions while recording complete execution audit logs:
 
 ```json
@@ -35,7 +35,7 @@ and executes the associated actions while recording complete execution audit log
 }
 ```
 
-There are three ways to interact with `opal_event`, and all three expose the full operational surface:
+There are three ways to interact with `opal_bus`, and all three expose the full operational surface:
 
 | Interface | Use it for | Entry point |
 |---|---|---|
@@ -170,7 +170,7 @@ Prepare the working configuration and database directory:
 mkdir -p var config
 ```
 
-No example configuration ships with the repository — `config/opal_event.yaml` is gitignored
+No example configuration ships with the repository — `config/opal_bus.yaml` is gitignored
 and must be created by you. The [README](../README.md#2-create-your-configuration-file) provides
 a ready-to-use starter; only `persistence.database` is strictly required.
 
@@ -178,12 +178,12 @@ a ready-to-use starter; only `persistence.database` is strictly required.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPAL_BUS_CONFIG` | `config/opal_event.yaml` | Path to the YAML configuration file |
+| `OPAL_BUS_CONFIG` | `config/opal_bus.yaml` | Path to the YAML configuration file |
 | `OPAL_BUS_HOST` | `127.0.0.1` | `server.host` (restart-only) |
 | `OPAL_BUS_PORT` | `8080` | `server.port` (restart-only) |
 | `OPAL_BUS_ZMQ_PUBLISHERS` | `tcp://127.0.0.1:5555` | `zeromq.publishers` (restart-only) |
 | `OPAL_BUS_ZMQ_SUBSCRIBERS` | `tcp://127.0.0.1:5556` | `zeromq.subscribers` (restart-only) |
-| `OPAL_BUS_DATABASE` | `var/opal_event.db` | `persistence.database` (restart-only) |
+| `OPAL_BUS_DATABASE` | `var/opal_bus.db` | `persistence.database` (restart-only) |
 | `OPAL_BUS_API_URL` | `http://127.0.0.1:8080` | Default REST API base URL used by the CLI |
 | `OPAL_BUS_API_TOKEN` | None | Bearer token sent by the CLI when REST auth is enabled |
 | `OPAL_SESSION_ID` | None | Default session correlation ID sent by the CLI |
@@ -199,11 +199,11 @@ stored values and are never written back to the YAML file.
 Start the core service:
 
 ```bash
-opal-bus-svc --config config/opal_event.yaml --log-level info
+opal-bus-svc --config config/opal_bus.yaml --log-level info
 ```
 
 Alternatively, let the CLI manage it in the background with pidfile/log bookkeeping
-(`logs/opal_event.pid`, `logs/opal_event.log`):
+(`logs/opal_bus.pid`, `logs/opal_bus.log`):
 
 ```bash
 opal bus service start
@@ -211,7 +211,7 @@ opal bus service start
 
 On startup, `opal-bus-svc`:
 1. Validates the YAML configuration file.
-2. Initializes the SQLite database (`var/opal_event.db`) in WAL mode and creates tables if missing.
+2. Initializes the SQLite database (`var/opal_bus.db`) in WAL mode and creates tables if missing.
 3. Binds the ZeroMQ XSUB (publishers) and XPUB (subscribers) sockets.
 4. Starts the bounded executor worker pool.
 5. Connects the internal observer subscriber.
@@ -281,7 +281,7 @@ Type=simple
 User=opal
 WorkingDirectory=/opt/opal-bus
 Environment=OPAL_BUS_API_TOKEN=your-secure-token
-ExecStart=/opt/opal-bus/.venv/bin/opal-bus-svc --config /opt/opal-bus/config/opal_event.yaml --log-level info
+ExecStart=/opt/opal-bus/.venv/bin/opal-bus-svc --config /opt/opal-bus/config/opal_bus.yaml --log-level info
 Restart=on-failure
 RestartSec=3
 
@@ -443,7 +443,7 @@ sequenceDiagram
 
 ## 4. Configuration reference
 
-Configuration is loaded from a single YAML file (`config/opal_event.yaml`).
+Configuration is loaded from a single YAML file (`config/opal_bus.yaml`).
 
 ### 4.1 Annotated configuration schema
 
@@ -490,7 +490,7 @@ execution:
 
 # SQLite persistence settings
 persistence:
-  database: var/opal_event.db         # Path to SQLite database file (Requires restart)
+  database: var/opal_bus.db         # Path to SQLite database file (Requires restart)
   event_mode: all                     # Events to persist: 'all', 'matched', or 'none' (Hot-reloadable)
   retention_days: 7                   # Retention period before purge (Hot-reloadable)
   execution_history_enabled: true     # Execution history is always recorded
@@ -1079,7 +1079,7 @@ To secure ZeroMQ traffic on untrusted networks:
    mkdir -p config/curve/authorized_clients
    # Copy authorized client *.key public certificates into this directory
    ```
-3. Update `config/opal_event.yaml`:
+3. Update `config/opal_bus.yaml`:
    ```yaml
    zeromq:
      curve:
@@ -1330,7 +1330,7 @@ Connect voice command detections from `opal_listener` to automated physical acti
      "slot_values": {"room_name": "kitchen"}
    }
    ```
-2. In `opal_event`, create an HTTP action calling your light controller:
+2. In `opal_bus`, create an HTTP action calling your light controller:
    ```bash
    opal bus actions create --json '{
      "id": "turn_on_light_http",
@@ -1551,7 +1551,7 @@ rewrite the service configuration.
 
 #### 5. HTTP Action fails with `destination_not_allowed`
 - The target hostname, scheme, or port is not listed in `security.http_action_allowlist`.
-- Add the target destination to `security.http_action_allowlist` in `config/opal_event.yaml`.
+- Add the target destination to `security.http_action_allowlist` in `config/opal_bus.yaml`.
 
 #### 6. ZeroMQ messages not received ("slow-joiner" symptom)
 - ZeroMQ PUB/SUB connections take a brief moment to propagate subscription filters upstream.

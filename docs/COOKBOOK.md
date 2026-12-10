@@ -15,7 +15,7 @@ and can clear event history. Local shell examples use POSIX commands such as
 
 ```bash
 # Terminal 1 — the service (REST :8080, ZMQ producer :5555, consumer :5556)
-opal-bus-svc --config config/opal_event.yaml
+opal-bus-svc --config config/opal_bus.yaml
 
 # …or let the CLI manage it in the background:
 opal bus service start
@@ -383,7 +383,7 @@ standalone aliases (`opal-say`, `opal-look`, `opal-think`, `opal-device`) are sa
 than the shared `opal` root, since each checkout owns its own `opal`. For `http`
 actions crossing services, remember the shipped config only allows
 `http://127.0.0.1:9000` — extend `security.http_action_allowlist` in
-`config/opal_event.yaml` and restart, or prefer `shell` actions, which aren't
+`config/opal_bus.yaml` and restart, or prefer `shell` actions, which aren't
 allowlisted at all.
 
 **1. The voice doorbell** — Listen hears an intent, Event routes it, Say speaks it. Register a shell action that calls Say's CLI with the event's `text` field.

@@ -499,8 +499,8 @@ def config_validate_cmd(
 # -- `opal bus service` ----------------------------------------------------------------------
 
 
-PID_FILE = Path("logs") / "opal_event.pid"
-LOG_FILE = Path("logs") / "opal_event.log"
+PID_FILE = Path("logs") / "opal_bus.pid"
+LOG_FILE = Path("logs") / "opal_bus.log"
 
 
 def _manager(config_path: str | None = None):
@@ -523,7 +523,7 @@ def service_start(
     is what lets `service start` cold-start a stopped service."""
     import os
 
-    config_path = config or os.environ.get("OPAL_BUS_CONFIG", "config/opal_event.yaml")
+    config_path = config or os.environ.get("OPAL_BUS_CONFIG", "config/opal_bus.yaml")
     try:
         _emit(ctx, _api(ctx, "opal_service_start", json={"append": append}).json())
         return

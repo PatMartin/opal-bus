@@ -26,7 +26,7 @@ compartment document and places it under that key. Today both `--module` and
 
 | Old shape | Kernel v0.7.0 destination | Notes |
 |---|---|---|
-| `opal_event` v0.1.0 `modules["opal-event"]` compartment | `modules["opal-bus"]` | Stored records keep the old key verbatim (foreign namespace, preserved on read); new writes go to `opal-bus`. The old key's contents are never auto-migrated — copy them into a `modules["opal-bus"]` document yourself if a future schema adds fields. |
+| `opal-event` v0.1.0 `modules["opal-event"]` compartment | `modules["opal-bus"]` | Stored records keep the old key verbatim (foreign namespace, preserved on read); new writes go to `opal-bus`. The old key's contents are never auto-migrated — copy them into a `modules["opal-bus"]` document yourself if a future schema adds fields. |
 | v2 flat profile union | `shared` + `modules` compartments (v3.0.0) | Replaced by the namespaced model; the runtime persists records as received and returns them intact. |
 | Legacy `settings` map on a stored profile | None | The legacy map is dropped on read and integer IDs are converted to strings. Move any values you still need to service settings manually; neither current Bus profile compartment accepts them. |
 

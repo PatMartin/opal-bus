@@ -227,9 +227,9 @@ opal bus profile activate <profile_id>
 | `opal bus service stop` | Stop the managed service |
 | `opal bus service log [--lines]` | Read service log lines through the API or local fallback |
 | `opal bus service view` | Print the last 100 service log lines |
-| `opal bus log [--lines] [--follow|--no-follow]` | Tail `logs/opal_event.log` locally |
+| `opal bus log [--lines] [--follow|--no-follow]` | Tail `logs/opal_bus.log` locally |
 
-The service process uses `logs/opal_event.pid` and `logs/opal_event.log`.
+The service process uses `logs/opal_bus.pid` and `logs/opal_bus.log`.
 `service start` can cold-start locally when the REST API is unreachable and
 can restart the managed process through REST when it is running.
 

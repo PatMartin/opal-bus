@@ -121,7 +121,7 @@ class TestShellArgvIsolation:
             ],
             rules=[],
         )
-        malicious = "; touch /tmp/opal_event_pwned_$$; echo"
+        malicious = "; touch /tmp/opal_bus_pwned_$$; echo"
         with client as c:
             resp = c.post(
                 "/api/v1/action/echo_arg/execute",
@@ -132,4 +132,4 @@ class TestShellArgvIsolation:
             execution = c.get(f"/api/v1/execution/{execution_id}").json()
             # The payload is echoed back verbatim as a single argv entry, not executed as shell code.
             assert execution["stdout"].strip() == malicious
-            assert not os.path.exists("/tmp/opal_event_pwned_" + str(os.getpid()))
+            assert not os.path.exists("/tmp/opal_bus_pwned_" + str(os.getpid()))

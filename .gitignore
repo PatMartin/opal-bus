@@ -11,7 +11,7 @@ dist/
 *.db-journal
 .env
 *.tsbuildinfo
-config/opal_event.yaml
+config/opal_bus.yaml
 .DS_Store
 .vscode/
 uv.lock

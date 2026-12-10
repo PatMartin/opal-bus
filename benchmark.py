@@ -97,7 +97,7 @@ def make_config(tmp: Path) -> Path:
         ],
         "rules": [],
     }
-    path = tmp / "opal_event.yaml"
+    path = tmp / "opal_bus.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     return path
 

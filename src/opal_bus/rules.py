@@ -1,6 +1,6 @@
 """Stateless rule matching: topic patterns (exact or ``prefix.*``) ANDed with condition checks.
 
-Per zeromq_protocol.md and opal_event.yaml: ``vision.*`` matches ``vision.foo`` and deeper
+Per zeromq_protocol.md and opal_bus.yaml: ``vision.*`` matches ``vision.foo`` and deeper
 descendants but not bare ``vision`` nor ``visionary``. Conditions compare strictly typed JSON
 values; a missing path evaluates false except for ``exists`` with ``value=false``.
 """

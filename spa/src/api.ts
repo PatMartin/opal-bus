@@ -1,7 +1,7 @@
 import type { Problem } from "./types";
 import opsManifest from "./api.operations.json";
 
-const TOKEN_STORAGE_KEY = "opal_event_token";
+const TOKEN_STORAGE_KEY = "opal_bus_token";
 
 export function getToken(): string {
   return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
@@ -11,7 +11,7 @@ export function setToken(token: string): void {
   localStorage.setItem(TOKEN_STORAGE_KEY, token);
 }
 
-const CONTEXT_STORAGE_KEY = "opal_event_context_ids";
+const CONTEXT_STORAGE_KEY = "opal_bus_context_ids";
 
 export interface OpalContextIds {
   sessionId?: string;
@@ -129,7 +129,7 @@ export const api = {
     request<import("./types").EventItem>(opMethod("show_event"), opPath("show_event", { event_id: eventId })),
   listTopics: () => request<string[]>(opMethod("list_topics"), opPath("list_topics")),
 
-  // Rules/Actions are bounded configuration catalogs as of opal_event.1.2.0.yaml: GET returns the
+  // Rules/Actions are bounded configuration catalogs as of the 1.2.0 contract: GET returns the
   // complete collection (no cursor/limit) with a strong ETag, and PATCH/DELETE require a matching
   // If-Match (428 if omitted server-side, 412 if stale). get{Rule,Action} below fetch-then-mutate
   // to auto-populate If-Match, mirroring the CLI's `_resource_etag` helper.

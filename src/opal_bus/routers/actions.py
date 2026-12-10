@@ -1,6 +1,6 @@
 """``/api/v1/action``: CRUD over YAML-persisted action definitions plus manual execution.
 
-Actions became a bounded configuration catalog in opal_event.1.2.0.yaml: the list endpoint returns
+Actions became a bounded configuration catalog in the 1.2.0 contract: the list endpoint returns
 the complete collection (no cursor pagination) with a strong ETag, and PATCH/DELETE now require a
 matching ``If-Match`` (428 if omitted, 412 if stale) instead of the previous unconditional writes.
 """
@@ -50,7 +50,7 @@ _PATCH_MODELS = {
 }
 
 # "An implementation may reject catalog sizes over an advertised deployment cap, rather than
-# silently truncate" (opal_event.1.2.0.yaml). Generous default; not part of the portable/REST
+# silently truncate" (the 1.2.0 contract). Generous default; not part of the portable/REST
 # schema, purely an internal safety net.
 ACTIONS_MAX_COUNT = 10_000
 

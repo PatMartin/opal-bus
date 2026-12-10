@@ -171,7 +171,7 @@ def test_dotenv_overrides_config_file_values(tmp_path, monkeypatch):
     """.env -> environment -> YAML: a dotenv entry beats the config file's value."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("OPAL_BUS_PORT=9090\n")
-    config = tmp_path / "opal_event.yaml"
+    config = tmp_path / "opal_bus.yaml"
     config.write_text(yaml.safe_dump({"server": {"host": "127.0.0.1", "port": 8080}, "persistence": {"database": "events.db"}}))
     prepare()
     settings = Settings.model_validate(_apply_environment(yaml.safe_load(config.read_text())))
